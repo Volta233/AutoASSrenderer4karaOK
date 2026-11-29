@@ -126,6 +126,7 @@ def export(context: TaskContext) -> None:
         output_name=video_filename(
             p["song"], p["artist"], p.get("video_name") or p["video"]
         ),
+        event=lambda message: projects.event(pid, "render", message),
     )
     accompaniment, accompaniment_error = None, None
     if options.off_vocal:

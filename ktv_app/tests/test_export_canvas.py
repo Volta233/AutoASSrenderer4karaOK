@@ -54,7 +54,10 @@ def rendered_filters(tmp_path, monkeypatch, info, options):
     captured = {}
 
     def run(cmd, **kwargs):
+        if cmd[0] == "ffprobe":
+            return '{"format": {"bit_rate": "5000000", "duration": "30"}}'
         captured["cmd"] = cmd
+        return ""
 
     monkeypatch.setattr("ktv_app.rendering.run", run)
     (tmp_path / "lyrics.ass").write_text("", encoding="utf-8")

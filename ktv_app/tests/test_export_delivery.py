@@ -61,7 +61,7 @@ def export_once(
             {"rendered_lines": 0, "total_lines": 0, "unmatched_lines": 0},
         )
 
-    def render(video, bundle, info, settings, options, output_name=None):
+    def render(video, bundle, info, settings, options, output_name=None, event=None):
         target = Path(bundle) / output_name
         target.write_bytes(b"rendered mp4")
         return target
