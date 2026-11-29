@@ -118,6 +118,80 @@ def test_failed_short_window_location_does_not_invent_timestamps(tmp_path, monke
         )
 
 
+def test_slow_sentence_filling_its_own_asr_window_keeps_native_word_times(
+    tmp_path, monkeypatch
+):
+    """A 15-second line inside a 16-second window is slow singing, not drift."""
+    import ktv_app.aligners.asr_timing as module
+
+    monkeypatch.setattr(module, "crop", lambda *args: None)
+    text = "满山明盘轮转似针一环"
+    spans = [
+        (35.38, 35.73),
+        (35.73, 37.95),
+        (38.36, 39.17),
+        (39.17, 41.01),
+        (41.36, 42.13),
+        (42.13, 44.00),
+        (44.30, 45.12),
+        (45.12, 47.06),
+        (47.46, 48.44),
+        (48.44, 50.00),
+    ]
+    timeline = Timeline(
+        duration=280.5,
+        lines=[
+            Line(
+                id="l",
+                text=text,
+                units=[
+                    Unit(
+                        id=f"u{i}",
+                        text=char,
+                        source_start=i,
+                        source_end=i + 1,
+                        start=a,
+                        end=b,
+                        timing_source="model",
+                    )
+                    for i, (char, (a, b)) in enumerate(zip(text, spans))
+                ],
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        module.TIFAAdapter, "align_many", lambda *args: {"0": timeline, "1": timeline}
+    )
+    result = time_asr_chunks(
+        "audio.wav",
+        dict(
+            chunks=[
+                dict(
+                    start=34.0,
+                    end=50.0,
+                    core_start=36.0,
+                    core_end=48.0,
+                    text=text,
+                    language="Chinese",
+                    pass_index=p,
+                )
+                for p in (0, 1)
+            ],
+            duration=280.5,
+            asr_elapsed=1,
+        ),
+        Settings(),
+        tmp_path,
+    )
+    # Only the two words whose midpoint falls in a context margin are dropped.
+    assert [t["text"] for t in result["tokens"]] == list(text[1:-1])
+    assert all(
+        item["decision"] != "missing_native_time"
+        for chunk in result["chunks"]
+        for item in chunk["items"]
+    )
+
+
 def test_release_has_no_qwen_fa_model_dependency():
     root = Path(__file__).resolve().parents[2]
     from dataclasses import fields

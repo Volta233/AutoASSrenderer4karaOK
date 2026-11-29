@@ -54,8 +54,13 @@ def lyric_rate(timeline):
     return max(0.08, min(0.6, statistics.median(values) if values else 0.25))
 
 
-def clean_tifa(timeline):
-    """Quarantine impossible spans without altering surviving native boundaries."""
+def clean_tifa(timeline, window_seconds=None):
+    """Quarantine impossible spans without altering surviving native boundaries.
+
+    ``window_seconds`` is the length of the audio this timeline came from. A
+    slogan sung slowly inside a short ASR window legitimately fills that window,
+    so the character-rate ceiling must not drop its otherwise valid word times.
+    """
     result = timeline.model_copy(deep=True)
     rate = lyric_rate(result)
     rejected = []
@@ -69,7 +74,7 @@ def clean_tifa(timeline):
         if a is not None and b is not None:
             if b - a < max(0.3 if chars >= 3 else 0.16, chars * max(0.06, rate * 0.25)):
                 reason = "collapsed_sentence"
-            elif b - a > max(12, chars * 1.1 + 3):
+            elif b - a > max(12, chars * 1.1 + 3, window_seconds or 0):
                 reason = "stretched_sentence"
         if any(u.end - u.start > 8 for u in native):
             reason = "stretched_word"

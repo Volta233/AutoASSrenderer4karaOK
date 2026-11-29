@@ -87,7 +87,9 @@ def time_asr_chunks(audio, result, settings, work):
             )
             errors.append(dict(window=job["id"], error=chunk["timing_error"]))
             continue
-        native, items = owned_tokens(chunk, clean_tifa(timeline))
+        native, items = owned_tokens(
+            chunk, clean_tifa(timeline, chunk["end"] - chunk["start"])
+        )
         chunk["items"] = items
         chunk["timestamp_counts"] = {
             decision: sum(item["decision"] == decision for item in items)
