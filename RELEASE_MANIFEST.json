@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "LyriFrame-Kim",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "kind": "source",
-  "created_at": "2026-11-23T12:34:30.514825+00:00",
+  "created_at": "2026-11-29T10:39:38.082840+00:00",
   "python": "Python 3.10, 3.11, 3.12, 3.13, 3.14 (64-bit)",
   "default_device": "cuda",
   "cuda_required": true,
@@ -50,8 +50,8 @@
       "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
     },
     "README.md": {
-      "bytes": 5647,
-      "sha256": "764c4d5b568222f43b23dd79f43ecf3801e9808cb9f03599af3305120bb12a25"
+      "bytes": 6296,
+      "sha256": "b8d5d9954c205de7cafad843b0ad0982f6a7908efb5b2c96d5c94090ae2ed443"
     },
     "THIRD_PARTY.md": {
       "bytes": 2067,
@@ -62,24 +62,24 @@
       "sha256": "e3f1ba37c51a059014fe1e9a59f35c72b1109a9d74b1b1003b7ab4b74c3befbb"
     },
     "docs/ARCHITECTURE.md": {
-      "bytes": 3318,
-      "sha256": "eea2c4d02c5f12aa00a228cd6d8a385ab1e65f356d19f77338c131867773dbb1"
+      "bytes": 3704,
+      "sha256": "b521df7e959af6f537d051bf3395834c663a37d238451080cad3f0a299faa8f8"
     },
     "docs/LYRICS.md": {
       "bytes": 4898,
       "sha256": "199a4456b8ef7d0c5f5b5f27a4cffa7fc59e54995b090c0894352772aa254ac0"
     },
     "docs/PIPELINE.md": {
-      "bytes": 965,
-      "sha256": "049e9079ebc52ad644004d1b7ec013ce3f9a6d2512477056a40c3150d26c4171"
+      "bytes": 1136,
+      "sha256": "d968218cd0cbb6808c278332467c6cdf5989f637e51408422f74d3a1269b285d"
     },
     "docs/SETUP.md": {
       "bytes": 6681,
       "sha256": "0ac82fc36e9da71c3e9d182621013b74b2152dda1deb77a9895217b1b33386b9"
     },
     "docs/VALIDATION.md": {
-      "bytes": 17169,
-      "sha256": "ed581a8ef51821196e39270ebfe6eaa2de0f17bdef2a885bdcd59ff7b4b7ded7"
+      "bytes": 20249,
+      "sha256": "ccb75ccb6ef970af8094eddd0ca7bb3181eefaf4eb3f7fa59f45086f990b4643"
     },
     "download-models.cmd": {
       "bytes": 225,
@@ -99,27 +99,27 @@
     },
     "ktv_app/__init__.py": {
       "bytes": 128,
-      "sha256": "d61f3b4596e20e32077327274e449fd1c68ebf7cd6aa816d7c7627e73c29fbfa"
+      "sha256": "d1c731ff8df36597f89170ce49a3f2ec54d59e1dbaa0f967c0b9850a6088cd23"
     },
     "ktv_app/aligners/__init__.py": {
       "bytes": 472,
       "sha256": "4f576d0edc85f4d20fece54ddd0e6f51f8c226046712728a6f822124f1c3edd1"
     },
     "ktv_app/aligners/anchor_policy.py": {
-      "bytes": 12794,
-      "sha256": "39275bbf6009cfca74f924d48e59a9b219c4422f74cb5305a16f9671348ad4e6"
+      "bytes": 13080,
+      "sha256": "da1a2dfa59e30f15054dd22bd22a0ed5112d0f3bd88519b4bb80bfba5b373882"
     },
     "ktv_app/aligners/asr_timing.py": {
-      "bytes": 4347,
-      "sha256": "eb5e48b9e83cabb0869fd8acd8b64ea13d7ea602a0c5b61ce4110c70cc7947b5"
+      "bytes": 4400,
+      "sha256": "f2d3f476222aef02ccf87d7a9068d99dc3f254811452f243e2e3f611c353cf3c"
     },
     "ktv_app/aligners/block_execution.py": {
       "bytes": 2910,
       "sha256": "e64ffef6dd6bc11f2b73b884ffc3a9f0064e191d2cda2175d6699d2a24e23aff"
     },
     "ktv_app/aligners/block_planning.py": {
-      "bytes": 20360,
-      "sha256": "9854dc289cac07535d84684b5cef56bca8d26e690a200a4866d78a3528e43c36"
+      "bytes": 30338,
+      "sha256": "f3cc28ff6c9309d8802cb9374496ae61322e2fa9e84a639c4ccb5c4f7a4d00d6"
     },
     "ktv_app/aligners/block_policy.py": {
       "bytes": 1640,
@@ -154,8 +154,8 @@
       "sha256": "a1c8ce7bde7d742a3e41b5b8f3a16dae16cd2b4ab348a5b02bce6cc57c171b06"
     },
     "ktv_app/aligners/reliable_blocks.py": {
-      "bytes": 9446,
-      "sha256": "67a6905bba3654ccaa2310492f378ad5a2f6f52e8436e2e064a49a5b8bcbcfff"
+      "bytes": 10195,
+      "sha256": "ef4502090e1a61c9516ce81d30ca91252d52c87946da325802d9b248d1c2bc2e"
     },
     "ktv_app/aligners/seam_repair.py": {
       "bytes": 11529,
@@ -214,8 +214,8 @@
       "sha256": "902d4805bb92b8f33f1b74dfe91e91f4f00ca9ecd6df40cd8a16aa67351f2681"
     },
     "ktv_app/backend/tasks/export.py": {
-      "bytes": 4576,
-      "sha256": "cd5f3b5bbbbdd43297137f1a86d265b2ec58145f42ca911fe1de88821e0cbc0c"
+      "bytes": 6115,
+      "sha256": "00439fd26c1c2678bcd2069ac6271a2995cbcc2155b9b2864d60baed292c30cc"
     },
     "ktv_app/backend/tasks/lyrics.py": {
       "bytes": 1208,
@@ -242,24 +242,24 @@
       "sha256": "ce79ff93f3c30aa9fa8edafaa9ed0d3b14ca15a2626cffda5f4e31466f703d89"
     },
     "ktv_app/frontend/app.js": {
-      "bytes": 27505,
-      "sha256": "63e66023785cbe9cbcaf694b62cd11f3faa80df302a8762af2e8666876eabf0b"
+      "bytes": 27543,
+      "sha256": "aa94293040bae9544049ec7aa737e5e37c06ceea034b9b3e97b9c2492260d8a9"
     },
     "ktv_app/frontend/display-timing.js": {
       "bytes": 2992,
       "sha256": "78e5da35bf17056cfd1ebec3015cd0cdd45e74e3ffd54c48bf543d4a4b415e2c"
     },
     "ktv_app/frontend/index.html": {
-      "bytes": 17484,
-      "sha256": "0eddb1f24c2fd46eae27c84b6235f3fdbc778782bdc5805fddf9eb3483c68415"
+      "bytes": 17649,
+      "sha256": "4e729557f1e78f7829f22159f724bc00c14c44990b1efce55bb0a798f69549f9"
     },
     "ktv_app/frontend/package.json": {
       "bytes": 42,
       "sha256": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8"
     },
     "ktv_app/frontend/project-views.js": {
-      "bytes": 11732,
-      "sha256": "bd4403ae0d87bbf889955c04a8ce4962e69b16ebc5d9f22cd00bd66ee8605589"
+      "bytes": 12286,
+      "sha256": "cd42f419c6026e499150b007c932a065d8e19c96cdc6eb64350473c1b3bb6a63"
     },
     "ktv_app/frontend/settings.js": {
       "bytes": 1842,
@@ -318,12 +318,12 @@
       "sha256": "8fd5e5e3818417b8a63e6d608b87bb39865203da732bb41ff32e0724511b00fa"
     },
     "ktv_app/rendering.py": {
-      "bytes": 2738,
-      "sha256": "f55d638b8522b0bb4186ba7162738238596633b893e603ea187dd2051fc18bf6"
+      "bytes": 3851,
+      "sha256": "00aa55057800604f8e1578405fb089dee62da6e22b00d0d1fe7bdd4290c6d017"
     },
     "ktv_app/separation.py": {
-      "bytes": 7379,
-      "sha256": "0bda1bca5e63b774accf5643824248c5d3090002e91dc9fc04cc05d1cd0914ad"
+      "bytes": 8719,
+      "sha256": "f0dd221d9e719c3b45d1137236335de48a6804706473e9b36e4464c539471cc9"
     },
     "ktv_app/separation_worker.py": {
       "bytes": 2620,
@@ -354,8 +354,8 @@
       "sha256": "558f985c2759cd08c1ef5bcd727afd4069cd8be4cffa8146a7f46c8901bf77b3"
     },
     "ktv_app/tests/test_asr_timing.py": {
-      "bytes": 3894,
-      "sha256": "c68af4fae8d2e11e2df816658ff96fed845da2eaa2137ce65dff8f9d60bedcbf"
+      "bytes": 6021,
+      "sha256": "fb4f8e8dde8819915823691581457182b332c0d0977d5a92bc90609e8fa681df"
     },
     "ktv_app/tests/test_asset_installer.py": {
       "bytes": 8796,
@@ -382,16 +382,16 @@
       "sha256": "1e23eb5defed10589f06d03643e88b5b71215060fc6298d3dbefd1985c04ee6c"
     },
     "ktv_app/tests/test_duration_limited_blocks.py": {
-      "bytes": 5852,
-      "sha256": "1867b4f2aacb4f9880255509b7b2b08d93953fa9d73ba873426b8fc5377710da"
+      "bytes": 7471,
+      "sha256": "f22ded6d88c625472bb099c432433edfc622748fae48c51cd8e1c56f88091fff"
     },
     "ktv_app/tests/test_export_delivery.py": {
-      "bytes": 4074,
-      "sha256": "2bf7bdad1e28c2aa55f6f4acb8ac183e6e04740dc0a7436400513786b95d2659"
+      "bytes": 6093,
+      "sha256": "c2a1de3a7b66aa40d77e47ce614874bd1828476e851648e8c434e5e1050c1dfb"
     },
     "ktv_app/tests/test_export_names.py": {
-      "bytes": 1481,
-      "sha256": "928ba04c08285f18515eb4066dfc72c21b676bb9782fc6efd25c5e9aede5adef"
+      "bytes": 2718,
+      "sha256": "14ca4bf85ba819427c62f0a23594caaef8a788242d9bba32d0a38d59da28d51f"
     },
     "ktv_app/tests/test_fixed_pipeline.py": {
       "bytes": 3479,
@@ -446,8 +446,8 @@
       "sha256": "69e67d866db00b6f1265ce18367d5e689dcd5118da338c26d33f09bbfc12525d"
     },
     "ktv_app/tests/test_separation.py": {
-      "bytes": 4927,
-      "sha256": "e07cd08523e3f5f18ab7cfabd8905fa7b1b41515b5701f76a0fe839516a886ec"
+      "bytes": 6429,
+      "sha256": "5b0a4ecc29628f356bd8ad9e235c600e6b29a4f55c732bf95cc33250c5b6746d"
     },
     "ktv_app/tests/test_settings.py": {
       "bytes": 4032,
@@ -483,7 +483,7 @@
     },
     "pyproject.toml": {
       "bytes": 434,
-      "sha256": "03efbbc3f80c21ce5e3bfea649686b1d368ad580832494992734a3cd2636e9ce"
+      "sha256": "8cc5cc87b8d3578d6875392076aee7d107f13a07a714883b67b540cad68fdaf0"
     },
     "requirements-dev.txt": {
       "bytes": 62,
@@ -602,8 +602,8 @@
       "sha256": "cfb3928e8522f7dbeb84c84d1c2ebc36a0a9022461abf7fa556cb950872ae491"
     },
     "使用指南.txt": {
-      "bytes": 2166,
-      "sha256": "9555c3afd4e6fa1d5ebc4e5510bcfc8e1fe2ce125e6164fcd0e89af2be69f2ee"
+      "bytes": 2557,
+      "sha256": "9ee66f04234c3585784d59ea92ed50f6d09a2a567c36b5475a5341c8e3ceb87e"
     }
   },
   "models_included": false,
