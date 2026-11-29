@@ -277,6 +277,20 @@ export function renderArtifacts(project) {
       note.textContent = `${a.report.rendered_lines}/${a.report.total_lines} 行字幕 · ${a.report.estimated_lines || 0} 行含估算 · ${a.report.unmatched_lines} 行未定位${a.report.no_timed_subtitles ? ' · 无已定位字幕' : ''}`;
       div.append(note);
     }
+    if (a.off_vocal) {
+      const extra = document.createElement('p');
+      extra.textContent = a.off_vocal.saved
+        ? `伴奏版已保存到 ${a.off_vocal.saved}`
+        : a.off_vocal.save_error
+          ? '伴奏版已渲染，但未能写入下载目录'
+          : '伴奏版已渲染，保存在项目文件夹';
+      div.append(extra);
+    } else if (a.off_vocal_error) {
+      const warning = document.createElement('p');
+      warning.className = 'flag';
+      warning.textContent = a.off_vocal_error;
+      div.append(warning);
+    }
     const bundle = document.createElement('p');
     bundle.className = 'muted';
     bundle.textContent = `字幕与项目文件：${a.bundle}`;

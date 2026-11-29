@@ -669,6 +669,7 @@ function renderOptions() {
   const options = {
     crf: Number($('crf').value),
     preset: $('preset').value,
+    off_vocal: $('offVocal').checked,
   };
   if ($('resolution').value) {
     [options.width, options.height] = $('resolution').value.split('x').map(Number);

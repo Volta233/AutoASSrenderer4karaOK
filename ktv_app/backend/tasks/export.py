@@ -3,7 +3,14 @@
 import shutil
 import uuid
 from pathlib import Path
-from ...rendering import render, RenderOptions, video_filename
+from ...rendering import (
+    render,
+    RenderOptions,
+    off_vocal_filename,
+    replace_audio,
+    video_filename,
+)
+from ...separation import instrumental_stem
 from ...subtitles import write_bundle
 from ...timeline import Line, Timeline, Style, quality
 from ..storage import read_json, write_json
@@ -107,8 +114,28 @@ def export(context: TaskContext) -> None:
             p["song"], p["artist"], p.get("video_name") or p["video"]
         ),
     )
+    accompaniment, accompaniment_error = None, None
+    if options.off_vocal:
+        try:
+            accompaniment = replace_audio(
+                target,
+                instrumental_stem(
+                    folder,
+                    projects.settings,
+                    lambda message: projects.event(pid, "render", message),
+                ),
+                bundle / off_vocal_filename(target.name),
+                projects.settings,
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            accompaniment_error = f"伴奏版未生成：{error}"[:400]
     download = projects.preferences.download_dir()
     saved, save_error = deliver(target, download) if download else (None, None)
+    accompaniment_saved, accompaniment_save_error = (
+        deliver(accompaniment, download)
+        if accompaniment is not None and download
+        else (None, None)
+    )
     current = projects.get(pid)
     current["artifacts"].append(
         {
@@ -118,6 +145,16 @@ def export(context: TaskContext) -> None:
             "revision": timeline.revision,
             "saved": saved,
             "save_error": save_error,
+            "off_vocal": (
+                {
+                    "path": accompaniment.relative_to(folder).as_posix(),
+                    "saved": accompaniment_saved,
+                    "save_error": accompaniment_save_error,
+                }
+                if accompaniment is not None
+                else None
+            ),
+            "off_vocal_error": accompaniment_error,
             "report": export_report,
         }
     )
@@ -126,6 +163,12 @@ def export(context: TaskContext) -> None:
         "MP4、字幕、完整歌词和未匹配清单已导出"
         + f"；显示 {export_report['rendered_lines']}/{export_report['total_lines']} 行，未匹配不阻止输出"
     )
+    if accompaniment_saved:
+        message += f"；伴奏版已保存到 {accompaniment_saved}"
+    elif accompaniment is not None:
+        message += "；伴奏版已渲染，保存在项目文件夹"
+    if accompaniment_error:
+        message += f"；{accompaniment_error}"
     if saved:
         message += f"；成片已保存到 {saved}"
     elif save_error:

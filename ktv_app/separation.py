@@ -14,6 +14,34 @@ from .model_runtime import probe_device, worker_environment
 KIM_SHA256 = "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e"
 
 
+def instrumental_stem(folder, settings, event=lambda message: None):
+    """Full-quality accompaniment derived from the verified Kim cache.
+
+    The official demixer only returns vocals, so the accompaniment is the
+    residual of the very same mixture the alignment consumed: same length, same
+    sample rate, no second separation run and no resampling.
+    """
+    work = Path(folder) / "separation/kim"
+    mixture, vocals = work / "mixture.wav", work / "vocals.wav"
+    for path in (mixture, vocals):
+        if not path.is_file():
+            raise FileNotFoundError(f"缺少人声分离缓存，无法生成伴奏版：{path}")
+    target = work / "instrumental.wav"
+    frames = sf.info(mixture).frames
+    if target.is_file() and sf.info(target).frames == frames:
+        event("复用已生成的伴奏音轨")
+        return target
+    mix, rate = sf.read(mixture, dtype="float32", always_2d=True)
+    stem, stem_rate = sf.read(vocals, dtype="float32", always_2d=True)
+    if (stem_rate, stem.shape) != (rate, mix.shape):
+        raise ValueError("伴奏需要与人声缓存同采样率、同声道、同长度")
+    temporary = work / "instrumental.tmp.wav"
+    sf.write(temporary, mix - stem, rate, subtype="PCM_24")
+    temporary.replace(target)
+    event("已由原混音减去人声生成伴奏音轨")
+    return target
+
+
 def validate_audio(path, original):
     actual, reference = sf.info(path), sf.info(original)
     if (actual.samplerate, actual.channels, actual.subtype, actual.frames) != (

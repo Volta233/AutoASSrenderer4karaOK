@@ -12,6 +12,7 @@ class RenderOptions(BaseModel):
     height: int | None = Field(default=None, ge=120, le=4320)
     crf: int = Field(default=20, ge=0, le=40)
     preset: str = Field(default="medium", pattern=r"^(ultrafast|fast|medium|slow)$")
+    off_vocal: bool = False
 
     @model_validator(mode="after")
     def even_dimensions(self):
@@ -30,6 +31,50 @@ def video_filename(song, artist, video):
     name = "".join(c for c in name if not unicodedata.category(c).startswith("C"))
     name = re.sub(r"\s+", " ", name).strip(" .")[:140].rstrip(" .") or "歌曲"
     return name + "_KTV.mp4"
+
+
+def off_vocal_filename(name):
+    """The accompaniment version of a rendered file, next to the original."""
+    return Path(name).stem + "_伴奏.mp4"
+
+
+def replace_audio(video, audio, target, settings):
+    """Copy the finished video stream and swap in another audio track.
+
+    Encoding the picture twice would risk a visible difference; copying the
+    stream keeps subtitles, colour and timestamps bit-identical to the export.
+    """
+    target = Path(target)
+    run(
+        [
+            settings.tool("ffmpeg"),
+            "-nostdin",
+            "-v",
+            "warning",
+            "-y",
+            "-i",
+            video,
+            "-i",
+            audio,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-map_metadata",
+            "0",
+            "-movflags",
+            "+faststart",
+            target,
+        ],
+        log=target.parent / "render_off_vocal.log",
+    )
+    return target
 
 
 def render(video, bundle, info, settings, options, output_name=None):

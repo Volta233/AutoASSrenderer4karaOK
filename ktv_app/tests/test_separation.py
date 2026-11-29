@@ -7,7 +7,11 @@ import soundfile as sf
 
 from ktv_app.config import Settings
 from ktv_app.media import fingerprint
-from ktv_app.separation import prepare_alignment_audio, validate_audio
+from ktv_app.separation import (
+    instrumental_stem,
+    prepare_alignment_audio,
+    validate_audio,
+)
 from ktv_app.workflow import AlignmentOptions
 
 
@@ -134,3 +138,34 @@ def test_all_local_worker_imports_exist_in_source_tree():
                     target.with_suffix(".py").exists()
                     or (target / "__init__.py").exists()
                 ), node.module
+
+
+def test_accompaniment_is_the_unprocessed_residual_of_the_same_mixture(tmp_path):
+    work = tmp_path / "separation/kim"
+    work.mkdir(parents=True)
+    rate, frames = 44100, 2048
+    time = np.arange(frames) / rate
+    music = 0.3 * np.sin(2 * np.pi * 220 * time)[:, None].repeat(2, axis=1)
+    voice = 0.2 * np.sin(2 * np.pi * 660 * time)[:, None].repeat(2, axis=1)
+    sf.write(work / "mixture.wav", music + voice, rate, subtype="FLOAT")
+    sf.write(work / "vocals.wav", voice, rate, subtype="FLOAT")
+    events = []
+    stem = instrumental_stem(tmp_path, Settings(), events.append)
+    data, stem_rate = sf.read(stem, dtype="float32", always_2d=True)
+    assert stem_rate == rate and data.shape == (frames, 2)
+    assert np.abs(data - music).max() < 1e-3
+    assert np.isfinite(data).all()
+    assert events and "伴奏" in events[-1]
+    # A second call reuses the cached track instead of subtracting again.
+    assert instrumental_stem(tmp_path, Settings(), events.append) == stem
+
+
+def test_accompaniment_refuses_mismatched_or_missing_caches(tmp_path):
+    work = tmp_path / "separation/kim"
+    work.mkdir(parents=True)
+    sf.write(work / "mixture.wav", np.zeros((2048, 2)), 44100, subtype="FLOAT")
+    with pytest.raises(FileNotFoundError):
+        instrumental_stem(tmp_path, Settings())
+    sf.write(work / "vocals.wav", np.zeros((1024, 2)), 44100, subtype="FLOAT")
+    with pytest.raises(ValueError):
+        instrumental_stem(tmp_path, Settings())

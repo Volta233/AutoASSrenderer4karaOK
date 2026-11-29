@@ -3,7 +3,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from ktv_app.rendering import RenderOptions, render, video_filename
+from types import SimpleNamespace
+
+from ktv_app.rendering import (
+    RenderOptions,
+    off_vocal_filename,
+    render,
+    replace_audio,
+    video_filename,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,3 +46,33 @@ def test_removed_preview_parameters_are_not_silently_accepted():
 def test_export_folder_is_a_saved_setting_not_a_render_option():
     with pytest.raises(ValidationError):
         RenderOptions(output_dir="D:/成品")
+
+
+def test_accompaniment_name_sits_beside_the_export_and_stays_bounded():
+    name = video_filename("发如雪", "周杰伦", "input.mp4")
+    assert off_vocal_filename(name) == "发如雪 - 周杰伦_KTV_伴奏.mp4"
+    assert Path(off_vocal_filename("my_song_KTV.mp4")).name == "my_song_KTV_伴奏.mp4"
+
+
+def test_accompaniment_keeps_the_encoded_picture_instead_of_re_encoding(
+    tmp_path, monkeypatch
+):
+    captured = {}
+
+    def run(cmd, **kwargs):
+        captured["cmd"] = cmd
+
+    monkeypatch.setattr("ktv_app.rendering.run", run)
+    settings = SimpleNamespace(tool=lambda name: name)
+    video, audio = tmp_path / "song.mp4", tmp_path / "instrumental.wav"
+    target = replace_audio(video, audio, tmp_path / "song_伴奏.mp4", settings)
+    cmd = captured["cmd"]
+    assert cmd[cmd.index("-c:v") + 1] == "copy"
+    assert cmd[cmd.index("-c:a") + 1] == "aac"
+    assert [cmd[i + 1] for i, item in enumerate(cmd) if item == "-map"] == [
+        "0:v:0",
+        "1:a:0",
+    ]
+    assert target == tmp_path / "song_伴奏.mp4"
+    assert RenderOptions(off_vocal=True).off_vocal is True
+    assert RenderOptions().off_vocal is False
