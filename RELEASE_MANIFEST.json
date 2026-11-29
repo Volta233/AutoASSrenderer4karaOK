@@ -3,7 +3,7 @@
   "project": "LyriFrame-Kim",
   "version": "1.5.1",
   "kind": "source",
-  "created_at": "2026-11-29T10:45:06.477935+00:00",
+  "created_at": "2026-11-29T10:46:42.821509+00:00",
   "python": "Python 3.10, 3.11, 3.12, 3.13, 3.14 (64-bit)",
   "default_device": "cuda",
   "cuda_required": true,
@@ -78,8 +78,8 @@
       "sha256": "0ac82fc36e9da71c3e9d182621013b74b2152dda1deb77a9895217b1b33386b9"
     },
     "docs/VALIDATION.md": {
-      "bytes": 20249,
-      "sha256": "ccb75ccb6ef970af8094eddd0ca7bb3181eefaf4eb3f7fa59f45086f990b4643"
+      "bytes": 20381,
+      "sha256": "e3d8e65f8e20daa23e113ae1ad6539fdacd7e35fec61d16859c24a2241c094e0"
     },
     "download-models.cmd": {
       "bytes": 225,
