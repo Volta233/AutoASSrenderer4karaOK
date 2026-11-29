@@ -104,6 +104,47 @@ def test_partial_anchor_cannot_use_characters_inside_a_whole_asr_token():
     )
 
 
+def garbled_song():
+    """Everyone sings, but ASR only hears the first half of each line."""
+    lines = [Line(id=str(i), text="白日依山尽黄河入海流") for i in range(8)]
+    tokens = [
+        dict(
+            text=line.text[:5] + "错上两声",
+            start=10 + i * 20 + j * 0.5,
+            end=10 + i * 20 + j * 0.5 + 0.4,
+        )
+        for i, line in enumerate(lines)
+        for j, character in enumerate(line.text[:5] + "错上两声")
+    ]
+    return lines, tokens
+
+
+def test_unverifiable_lyrics_still_produce_bounded_estimated_blocks():
+    lines, tokens = garbled_song()
+    plan, _, _ = build_duration_limited_plan(lines, tokens, tokens, 0, 170)
+    fallback = plan["estimated_split"]
+    assert fallback["used"] and fallback["bounded"]
+    assert not plan["boundaries"]  # nothing is certified by both passes
+    assert all(block["duration"] < 90 for block in plan["blocks"])
+    assert [i for block in plan["blocks"] for i in block["indices"]] == list(
+        range(len(lines))
+    )
+    assert plan["estimated_boundaries"]
+    assert all(cut["verified"] is False for cut in plan["estimated_boundaries"])
+    assert all(
+        cut["context_proof"]["method"].startswith(("estimated_", "proportional_"))
+        for cut in plan["estimated_boundaries"]
+    )
+
+
+def test_verified_songs_never_carry_estimated_cuts():
+    lines, tokens = sparse_song()
+    plan, _, _ = build_duration_limited_plan(lines, tokens, tokens, 0, 180)
+    assert plan["adaptive_relaxation"]["target_met"]
+    assert "estimated_split" not in plan
+    assert all(cut["verified"] for cut in plan["boundaries"])
+
+
 def test_formal_pipeline_always_requires_the_90_second_asr_route():
     assert AlignmentOptions().max_tifa_input_seconds == 90
     assert (

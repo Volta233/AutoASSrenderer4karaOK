@@ -111,9 +111,15 @@ def align_reliable_blocks(
         json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     if max_input_seconds is not None and not plan["adaptive_relaxation"]["target_met"]:
-        raise ValueError(
-            f"识别结果与已确认歌词之间没有足够的可信切点，无法生成小于{max_input_seconds}秒的对齐片段。"
-            "请核对演唱语言、歌词版本及实际演唱段落后重试；识别与切片诊断已保存。"
+        fallback = plan.get("estimated_split") or {}
+        if not fallback.get("bounded"):
+            raise ValueError(
+                f"识别结果与已确认歌词之间没有足够的可信切点，无法生成小于{max_input_seconds}秒的对齐片段。"
+                "请核对演唱语言、歌词版本及实际演唱段落后重试；识别与切片诊断已保存。"
+            )
+        event(
+            f"没有核验切点，改用弱匹配估算切分：{fallback['added_cuts']} 个新增切点、"
+            f"{fallback['blocks']} 块，最长 {fallback['max_core_seconds']:.2f} 秒；接缝时间需试听"
         )
     event(
         f"通过核验的切点 {len(plan['boundaries'])} 个，分为 {len(plan['blocks'])} 个 TIFA 大块；无可信切点不强行切割"
@@ -193,6 +199,7 @@ def align_reliable_blocks(
         "boundary_policy": POLICY,
         "block_policy": PROFILE,
         "block_plan": plan,
+        "estimated_split": plan.get("estimated_split"),
         "alignment_blocks": [b for b, _ in final],
         "seam_retries": retries,
         "seam_adjustments": adjustments,
@@ -240,6 +247,12 @@ def align_reliable_blocks(
     elif not adaptive["final_target_met"]:
         diag["warnings"].append(
             "规划切片数已达到分钟数目标，但接缝核验后合并使最终块数减少；最终数量已单独记录，不恢复存在冲突的切点。"
+        )
+    estimated = plan.get("estimated_split") or {}
+    if estimated.get("used"):
+        diag["warnings"].append(
+            f"无可核验的歌词切点：额外 {estimated['added_cuts']} 个切点按弱匹配估算，"
+            "接缝两侧时间必须试听确认；其余行的词时间仍来自 TIFA 原生结果。"
         )
     if deferred_seams:
         diag["warnings"].append(

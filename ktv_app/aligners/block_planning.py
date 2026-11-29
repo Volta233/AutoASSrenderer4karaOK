@@ -185,10 +185,17 @@ def build_plan(
                 certified.add(index)
         rejected = [r for r in rejected if r["after_line_index"] not in certified]
         candidates.sort(key=lambda c: c["after_line_index"])
-    candidates = [dict(cut, verification_level=relaxation_level) for cut in candidates]
+    candidates = [
+        dict(
+            cut, verification_level=relaxation_level, verified=cut.get("verified", True)
+        )
+        for cut in candidates
+    ]
     by_index = {cut["after_line_index"]: cut for cut in candidates}
     for cut in preserved_candidates or []:
-        by_index[cut["after_line_index"]] = cut
+        by_index[cut["after_line_index"]] = dict(
+            cut, verified=cut.get("verified", True)
+        )
     candidates = sorted(by_index.values(), key=lambda cut: cut["after_line_index"])
     certified = set(by_index)
     rejected = [r for r in rejected if r["after_line_index"] not in certified]
@@ -490,7 +497,221 @@ def build_duration_limited_plan(
         ),
         note="实验选项：最多五次放宽，部分短语双遍核验；重复短语需同次数、同次序。含上下文的实际TIFA输入全部严格小于上限才达标。长度达标不代表歌词时间正确。",
     )
+    if not plan["adaptive_relaxation"]["target_met"]:
+        bounded_estimated_plan(
+            plan,
+            lines,
+            first,
+            second,
+            keys,
+            lower,
+            upper,
+            max_input_seconds,
+            10,
+            8,
+        )
+        event(
+            f"无可信切点：按弱匹配估算补充 {plan['estimated_split']['added_cuts']} 个切点，"
+            f"把最长 TIFA 输入限制在 {plan['estimated_split']['max_core_seconds']:.2f} 秒；这些切点未核验"
+        )
     return plan, first, second
+
+
+def _spread(spans, keys, rows, start, stop):
+    """Place unobserved lines between two observed times by character length."""
+    rows = list(rows)
+    chars = sum(len(keys[i]) for i in rows) or 1
+    rate = max(0.02, (stop - start) / chars)
+    cursor = start
+    for i in rows:
+        spans[i] = [cursor, cursor + len(keys[i]) * rate]
+        cursor = spans[i][1]
+
+
+def fill_span_gaps(spans, keys, lower, upper):
+    known = [i for i, span in enumerate(spans) if span]
+    if not known:
+        _spread(spans, keys, range(len(keys)), lower, upper)
+        return spans
+    head, tail = known[0], known[-1]
+    _spread(spans, keys, range(0, head), lower, spans[head][0])
+    for a, b in zip(known, known[1:]):
+        _spread(spans, keys, range(a + 1, b), spans[a][1], spans[b][0])
+    if tail + 1 < len(keys):
+        sample = [spans[i] for i in known]
+        chars = sum(len(keys[i]) for i in known) or 1
+        rate = min(0.9, max(0.05, sum(s[1] - s[0] for s in sample) / chars))
+        cursor = spans[tail][1]
+        for i in range(tail + 1, len(keys)):
+            spans[i] = [cursor, cursor + len(keys[i]) * rate]
+            cursor = spans[i][1]
+    return spans
+
+
+def estimated_boundaries(lines, first, second, keys, lower, upper):
+    """Weak boundaries from per-line spans that only one pass may support.
+
+    These never claim a verified sentence boundary: they only bound the audio
+    before TIFA, and every record says so.
+    """
+    spans = fill_span_gaps(
+        [
+            [
+                min(r["start"] for r in records),
+                max(r["end"] for r in records),
+            ]
+            if (records := [t[index] for t in (first, second) if index in t])
+            else None
+            for index in range(len(lines))
+        ],
+        keys,
+        lower,
+        upper,
+    )
+    cuts, previous = [], lower
+    for index in range(len(lines) - 1):
+        time = max(
+            round((spans[index][1] + spans[index + 1][0]) / 2, 4), previous + 0.2
+        )
+        previous = time
+        if not lower < time < upper:
+            continue
+        records = [t[index] for t in (first, second) if index in t]
+        cuts.append(
+            {
+                "after_line_index": index,
+                "time": time,
+                "pause_start": time,
+                "pause_end": time,
+                "context_indices": [index],
+                "context_proof": {
+                    "method": "estimated_from_partial_asr_spans",
+                    "observed_passes": len(records),
+                    "weak_span_seconds": round(spans[index][1] - spans[index][0], 3),
+                },
+                "two_pass_evidence": records,
+                "boundary_kind": "estimated_partial_evidence",
+                "verified": False,
+            }
+        )
+    return cuts
+
+
+def bounded_estimated_plan(
+    plan,
+    lines,
+    first,
+    second,
+    keys,
+    lower,
+    upper,
+    max_seconds,
+    min_seconds,
+    tail_seconds,
+    target=25,
+):
+    """Bound every TIFA input when no verified cut can be certified.
+
+    Order, lyric ownership and per-word times stay derived from what ASR really
+    located; only the extra cuts are estimates and they are flagged as such.
+    """
+    estimates = estimated_boundaries(lines, first, second, keys, lower, upper)
+    cuts = {cut["after_line_index"]: cut for cut in plan["boundaries"]}
+    added = []
+    # Keep a one-second margin: the final input adds context on both sides.
+    cap = max(1.0, max_seconds - 1.0)
+    for block in plan["blocks"]:
+        row, end_row = block["indices"][0], block["indices"][-1] + 1
+        cursor, cursor_row = block["core_start"], row
+        while block["core_end"] - cursor >= cap:
+            available = [
+                c
+                for c in estimates
+                if cursor_row <= c["after_line_index"] < end_row - 1
+                and c["time"] - cursor >= min_seconds
+                and block["core_end"] - c["time"] >= tail_seconds
+                and c["after_line_index"] not in cuts
+            ]
+            if not available:
+                break
+            near = [c for c in available if c["time"] - cursor <= max_seconds]
+            pick = (
+                min(near, key=lambda c: abs(c["time"] - cursor - target))
+                if near
+                else min(available, key=lambda c: c["time"])
+            )
+            cuts[pick["after_line_index"]] = pick
+            added.append(pick)
+            cursor, cursor_row = pick["time"], pick["after_line_index"] + 1
+        remaining = block["core_end"] - cursor
+        rows = end_row - cursor_row
+        if remaining >= cap:
+            pieces = min(math.ceil(remaining / cap), max(1, rows))
+            for k in range(1, pieces):
+                index = min(cursor_row + max(1, round(rows * k / pieces)), end_row - 1)
+                if index in cuts:
+                    continue
+                time = round(cursor + remaining * k / pieces, 4)
+                cut = {
+                    "after_line_index": index,
+                    "time": time,
+                    "pause_start": time,
+                    "pause_end": time,
+                    "context_indices": [index],
+                    "context_proof": {
+                        "method": "proportional_estimate_without_asr_span",
+                        "observed_passes": 0,
+                    },
+                    "two_pass_evidence": [],
+                    "boundary_kind": "estimated_proportional",
+                    "verified": False,
+                }
+                cuts[index] = cut
+                added.append(cut)
+    chosen = sorted(cuts.values(), key=lambda cut: cut["after_line_index"])
+    blocks, row, start = [], 0, lower
+    for cut in chosen + [dict(time=upper, after_line_index=len(lines) - 1)]:
+        end_row = cut["after_line_index"] + 1
+        indices = list(range(row, end_row))
+        duration = round(cut["time"] - start, 4)
+        blocks.append(
+            {
+                "id": str(len(blocks)),
+                "indices": indices,
+                "line_ids": [lines[i].id for i in indices],
+                "core_start": start,
+                "core_end": cut["time"],
+                "duration": duration,
+                "over_target": duration > max_seconds,
+                "reason": "verified_boundaries"
+                if cut.get("verified", True) is not False
+                else "unverified_estimated_split",
+                "context_limit_seconds": min(
+                    6, max(0, (max_seconds - 0.01 - duration) / 2)
+                ),
+                "max_core_seconds": max_seconds,
+            }
+        )
+        row, start = end_row, cut["time"]
+    plan["boundaries"] = [
+        cut for cut in chosen if cut.get("verified", True) is not False
+    ]
+    plan["estimated_boundaries"] = [
+        cut for cut in chosen if cut.get("verified") is False
+    ]
+    plan["blocks"] = blocks
+    longest = max(b["duration"] for b in blocks) if blocks else upper - lower
+    plan["estimated_split"] = {
+        "used": bool(added),
+        "policy": "unverified_bounded_split_v1",
+        "added_cuts": len(added),
+        "blocks": len(blocks),
+        "max_core_seconds": round(longest, 4),
+        "bounded": longest < max_seconds,
+        "note": "无可信切点时仅按已有双遍弱匹配与等时比例划分音频以限制 TIFA 输入；"
+        "新增切点未通过句子核验，接缝处时间需试听确认。",
+    }
+    return plan
 
 
 def context_job(block, lines, first, second, lower, upper):
