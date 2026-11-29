@@ -1,4 +1,7 @@
+import importlib
 import importlib.util
+import json
+import zipfile
 from pathlib import Path
 
 
@@ -8,6 +11,35 @@ def checker():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def packager(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    return importlib.import_module("package_common")
+
+
+def test_tracked_manifest_is_packed_once_and_verified(tmp_path, monkeypatch):
+    module = packager(monkeypatch)
+    output = tmp_path / "source.zip"
+    module.build_package(
+        {
+            ".editorconfig": module.ROOT / ".editorconfig",
+            module.MANIFEST: module.ROOT / module.MANIFEST,
+        },
+        output,
+        "source",
+    )
+    with zipfile.ZipFile(output) as package:
+        names = package.namelist()
+        assert names.count("LyriFrame-Kim/" + module.MANIFEST) == 1
+        manifest = json.loads(package.read("LyriFrame-Kim/" + module.MANIFEST))
+    assert list(manifest["files"]) == [".editorconfig"]
+    assert (
+        manifest["version"]
+        == module.tomllib.loads(
+            (module.ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        )["project"]["version"]
+    )
 
 
 def test_possible_keys_are_reported_without_returning_the_value(tmp_path):

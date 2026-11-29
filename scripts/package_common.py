@@ -52,6 +52,10 @@ def build_package(entries, output, kind, extra=None):
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
+    # A tracked manifest would be packed as a regular file and then written
+    # a second time below, so the archive would hold two copies and fail
+    # verification. The manifest is always generated from the packed files.
+    entries = {name: path for name, path in entries.items() if name != MANIFEST}
     temporary = output.with_suffix(output.suffix + ".tmp")
     files = {}
     print(

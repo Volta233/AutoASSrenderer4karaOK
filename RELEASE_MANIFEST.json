@@ -3,7 +3,7 @@
   "project": "LyriFrame-Kim",
   "version": "1.5.1",
   "kind": "source",
-  "created_at": "2026-11-29T10:39:38.082840+00:00",
+  "created_at": "2026-11-29T10:45:06.477935+00:00",
   "python": "Python 3.10, 3.11, 3.12, 3.13, 3.14 (64-bit)",
   "default_device": "cuda",
   "cuda_required": true,
@@ -434,8 +434,8 @@
       "sha256": "b47bccd0088f5ffd417160f771b560978da8c263525230c53a4c5d714359737d"
     },
     "ktv_app/tests/test_release.py": {
-      "bytes": 1693,
-      "sha256": "0570f43f6c87663fed9ad45033ea84acce93e16aae450b7660f3529a11ca4554"
+      "bytes": 2733,
+      "sha256": "726d317cc1f5e4d1f2b4124e9ca2a647141ac877db587714b7e702dffdeb0aae"
     },
     "ktv_app/tests/test_reliable_blocks.py": {
       "bytes": 22532,
@@ -570,8 +570,8 @@
       "sha256": "de61c9d7cc2ef3f28aa37b213d95301838372494033a5450a905febc7d9c1cd9"
     },
     "scripts/package_common.py": {
-      "bytes": 5017,
-      "sha256": "a33ed92bda2f3e303722e63bc3a2aa3f21c8f70dffec8621b3cc8daa26af33c5"
+      "bytes": 5323,
+      "sha256": "1382ca8789091504b0bb850459ca1a30d441b0fb4f419be64510c1bc051aaae6"
     },
     "scripts/package_source.py": {
       "bytes": 950,
