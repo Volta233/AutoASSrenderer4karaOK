@@ -548,12 +548,22 @@ def fill_span_gaps(spans, keys, lower, upper):
     return spans
 
 
+def as_table(records):
+    """Accept either per-line records or an index-keyed table of them."""
+    return (
+        records
+        if isinstance(records, dict)
+        else {record["line_index"]: record for record in records}
+    )
+
+
 def estimated_boundaries(lines, first, second, keys, lower, upper):
     """Weak boundaries from per-line spans that only one pass may support.
 
     These never claim a verified sentence boundary: they only bound the audio
     before TIFA, and every record says so.
     """
+    first, second = as_table(first), as_table(second)
     spans = fill_span_gaps(
         [
             [
@@ -628,7 +638,7 @@ def bounded_estimated_plan(
                 c
                 for c in estimates
                 if cursor_row <= c["after_line_index"] < end_row - 1
-                and c["time"] - cursor >= min_seconds
+                and min_seconds <= c["time"] - cursor < cap
                 and block["core_end"] - c["time"] >= tail_seconds
                 and c["after_line_index"] not in cuts
             ]
@@ -668,31 +678,75 @@ def bounded_estimated_plan(
                 }
                 cuts[index] = cut
                 added.append(cut)
-    chosen = sorted(cuts.values(), key=lambda cut: cut["after_line_index"])
-    blocks, row, start = [], 0, lower
-    for cut in chosen + [dict(time=upper, after_line_index=len(lines) - 1)]:
-        end_row = cut["after_line_index"] + 1
-        indices = list(range(row, end_row))
-        duration = round(cut["time"] - start, 4)
-        blocks.append(
-            {
-                "id": str(len(blocks)),
-                "indices": indices,
-                "line_ids": [lines[i].id for i in indices],
-                "core_start": start,
-                "core_end": cut["time"],
-                "duration": duration,
-                "over_target": duration > max_seconds,
-                "reason": "verified_boundaries"
-                if cut.get("verified", True) is not False
-                else "unverified_estimated_split",
-                "context_limit_seconds": min(
-                    6, max(0, (max_seconds - 0.01 - duration) / 2)
-                ),
-                "max_core_seconds": max_seconds,
-            }
+
+    def rebuild(table):
+        ordered = sorted(table.values(), key=lambda cut: cut["after_line_index"])
+        blocks, row, start = [], 0, lower
+        for cut in ordered + [dict(time=upper, after_line_index=len(lines) - 1)]:
+            end_row = cut["after_line_index"] + 1
+            indices = list(range(row, end_row))
+            duration = round(cut["time"] - start, 4)
+            blocks.append(
+                {
+                    "id": str(len(blocks)),
+                    "indices": indices,
+                    "line_ids": [lines[i].id for i in indices],
+                    "core_start": start,
+                    "core_end": cut["time"],
+                    "duration": duration,
+                    "over_target": duration > max_seconds,
+                    "reason": "verified_boundaries"
+                    if cut.get("verified", True) is not False
+                    else "unverified_estimated_split",
+                    "context_limit_seconds": min(
+                        6, max(0, (max_seconds - 0.01 - duration) / 2)
+                    ),
+                    "max_core_seconds": max_seconds,
+                }
+            )
+            row, start = end_row, cut["time"]
+        return blocks, ordered
+
+    blocks, chosen = rebuild(cuts)
+    # Weak spans can still leave one piece over the bound; slide it apart on
+    # whole lines by equal time instead of failing the whole song.
+    for _ in range(len(lines)):
+        wide = [
+            block
+            for block in blocks
+            if block["duration"] >= cap and len(block["indices"]) > 1
+        ]
+        if not wide:
+            break
+        block = max(wide, key=lambda item: item["duration"])
+        rows = block["indices"]
+        index = rows[len(rows) // 2 - 1]
+        if index in cuts:
+            break
+        time = round(
+            block["core_start"]
+            + (block["core_end"] - block["core_start"])
+            * (index + 1 - rows[0])
+            / len(rows),
+            4,
         )
-        row, start = end_row, cut["time"]
+        cut = {
+            "after_line_index": index,
+            "time": time,
+            "pause_start": time,
+            "pause_end": time,
+            "context_indices": [index],
+            "context_proof": {
+                "method": "proportional_estimate_without_asr_span",
+                "observed_passes": 0,
+            },
+            "two_pass_evidence": [],
+            "boundary_kind": "estimated_proportional",
+            "verified": False,
+        }
+        cuts[index] = cut
+        added.append(cut)
+        blocks, chosen = rebuild(cuts)
     plan["boundaries"] = [
         cut for cut in chosen if cut.get("verified", True) is not False
     ]
