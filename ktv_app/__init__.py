@@ -1,4 +1,4 @@
 """Local karaoke application, independent of the research pipelines."""
 
 APP_NAME = "映词 · LyriFrame"
-__version__ = "1.5.2"
+__version__ = "1.5.3"
