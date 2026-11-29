@@ -4,10 +4,13 @@ import shutil
 import uuid
 from pathlib import Path
 from ...rendering import (
-    render,
+    MIN_SHORT_EDGE,
     RenderOptions,
+    export_canvas,
     off_vocal_filename,
+    render,
     replace_audio,
+    source_size,
     video_filename,
 )
 from ...separation import instrumental_stem
@@ -81,6 +84,16 @@ def export(context: TaskContext) -> None:
         "render",
         "烧录动态字幕并封装原始音轨",
     )
+    if not options.width:
+        canvas = export_canvas(info)
+        if canvas:
+            width, height = source_size(info)
+            projects.event(
+                pid,
+                "render",
+                f"源片 {width}×{height} 低于 {MIN_SHORT_EDGE}P，成片按 "
+                f"{canvas[0]}×{canvas[1]} 输出，避免投稿被识别成低清晰度",
+            )
     bundle = folder / "renders" / f"r{timeline.revision}_{uuid.uuid4().hex[:8]}"
     write_bundle(timeline, Style.model_validate(p["style"]), bundle)
     export_report = read_json(bundle / "export_report.json")

@@ -3,7 +3,12 @@ import re
 import unicodedata
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .media import run
+from .media import even, run
+
+# Bilibili labels an upload by the picture size it can decode, so a 480p export
+# can only ever be published as 480p. Exports therefore never go below 720p on
+# the short edge even when the source material is smaller.
+MIN_SHORT_EDGE = 720
 
 
 class RenderOptions(BaseModel):
@@ -77,20 +82,58 @@ def replace_audio(video, audio, target, settings):
     return target
 
 
+def source_size(info):
+    """Picture size of the input, from media.json or a raw ffprobe result."""
+    width, height = info.get("width"), info.get("height")
+    if width and height:
+        return int(width), int(height)
+    stream = next(
+        (s for s in (info.get("raw") or {}).get("streams", []) if s.get("width")),
+        None,
+    )
+    return (int(stream["width"]), int(stream["height"])) if stream else (None, None)
+
+
+def export_canvas(info, minimum=MIN_SHORT_EDGE):
+    """Canvas that keeps the source picture but never drops below ``minimum``.
+
+    Returns ``None`` when the source already reaches the floor, so a real 720p or
+    1080p master is never downscaled or resampled. Below the floor the short edge
+    is scaled up to the minimum, which keeps the aspect ratio and needs no
+    padding or cropping; the stream copy used for the accompaniment version then
+    carries the same canvas.
+    """
+    width, height = source_size(info)
+    if not width or not height:
+        return None
+    short = min(width, height)
+    if short >= minimum:
+        return None
+    factor = minimum / short
+    return even(round(width * factor)), even(round(height * factor))
+
+
 def render(video, bundle, info, settings, options, output_name=None):
     folder = Path(bundle).resolve()
     target = folder / (output_name or video_filename("", "", video))
     if target.parent != folder or target.suffix.lower() != ".mp4":
         raise ValueError("成片文件名无效")
+    width, height = options.width, options.height
+    if not width:
+        width, height = export_canvas(info) or (None, None)
     cmd = [settings.tool("ffmpeg"), "-nostdin", "-v", "warning", "-y", "-i", video]
-    filters = ["subtitles=filename='lyrics.ass'"]
-    if options.width:
-        filters.append(
-            f"scale={options.width}:{options.height}:force_original_aspect_ratio=decrease"
+    geometry = []
+    if width:
+        geometry.append(
+            f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos"
         )
-        filters.append(f"pad={options.width}:{options.height}:(ow-iw)/2:(oh-ih)/2")
+        geometry.append(f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2")
+        geometry.append("setsar=1")
     else:
-        filters.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
+        geometry.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    # Geometry first: subtitles are then drawn at the final picture size, so an
+    # upscaled export keeps crisp text instead of scaling burned-in pixels.
+    filters = geometry + ["subtitles=filename='lyrics.ass'"]
     cmd += [
         "-vf",
         ",".join(filters),
