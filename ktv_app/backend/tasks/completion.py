@@ -1,6 +1,7 @@
 """Explicit missing-time completion."""
 
 from ...completion import complete_timeline
+from ...render_cues import render_cues
 from ...subtitles import write_bundle
 from ...timeline import Line, Timeline, Style
 from ..storage import read_json
@@ -41,7 +42,12 @@ def complete(context: TaskContext) -> None:
     projects.persist_alignment(pid, timeline)
     style = Style.model_validate(p["style"]).model_copy(update={"auto_complete": True})
     projects.update(pid, style=style.model_dump())
-    write_bundle(timeline, style, folder / "subtitles")
+    write_bundle(
+        timeline,
+        style,
+        folder / "subtitles",
+        cues=render_cues(timeline.model_dump(), p["song"], p["artist"]),
+    )
     report = timeline.diagnostics.get("auto_completion", {})
     projects.event(
         pid,

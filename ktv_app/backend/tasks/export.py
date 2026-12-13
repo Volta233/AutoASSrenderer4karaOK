@@ -9,6 +9,7 @@ from ...rendering import (
     export_canvas,
     off_vocal_filename,
     render,
+    render_size,
     replace_audio,
     source_size,
     video_filename,
@@ -75,7 +76,7 @@ def export(context: TaskContext) -> None:
     options = RenderOptions.model_validate(payload)
     p["style"] = (
         Style.model_validate(p["style"])
-        .model_copy(update={"auto_complete": True, "mode": "double", "lead": 0})
+        .model_copy(update={"auto_complete": True, "lead": 0})
         .model_dump()
     )
     projects.update(pid, style=p["style"])
@@ -95,7 +96,13 @@ def export(context: TaskContext) -> None:
                 f"{canvas[0]}×{canvas[1]} 输出，避免投稿被识别成低清晰度",
             )
     bundle = folder / "renders" / f"r{timeline.revision}_{uuid.uuid4().hex[:8]}"
-    write_bundle(timeline, Style.model_validate(p["style"]), bundle)
+    write_bundle(
+        timeline,
+        Style.model_validate(p["style"]),
+        bundle,
+        *render_size(info, options),
+        cues=p.get("render_cues", ()),
+    )
     export_report = read_json(bundle / "export_report.json")
     for name in (
         "lyrics.original.txt",
@@ -114,7 +121,15 @@ def export(context: TaskContext) -> None:
         {
             k: v
             for k, v in p.items()
-            if k not in ("candidates", "timeline", "events", "lyrics", "workflow")
+            if k
+            not in (
+                "candidates",
+                "timeline",
+                "events",
+                "lyrics",
+                "workflow",
+                "render_cues",
+            )
         },
     )
     target = render(

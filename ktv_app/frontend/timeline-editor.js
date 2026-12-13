@@ -39,6 +39,16 @@ export function timelineProblem(timeline) {
 const roundTime = (value) => Math.round(value * 1000) / 1000;
 
 export function createTimelineEditor({ getState, selectLine, markDirty, onTimingChange }) {
+  const translationInput = $('lineTranslation');
+  translationInput.oninput = (event) => {
+    if (event.isComposing) return;
+    const { timeline, selected } = getState();
+    const line = timeline?.lines.find((l) => l.id === selected);
+    if (!line) return;
+    line.translation = translationInput.value;
+    markDirty();
+  };
+
   function renderLines() {
     const { timeline, selected } = getState();
     const box = $('lineList');
@@ -53,6 +63,12 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
         'lyricrow' +
         (line.id === selected ? ' selected' : '') +
         (line.flags.length ? ' review' : '');
+      const editLine = () => {
+        selectLine(line.id);
+        renderUnits();
+        box.querySelectorAll('.lyricrow.selected').forEach((r) => r.classList.remove('selected'));
+        row.classList.add('selected');
+      };
       const head = document.createElement('div');
       head.className = 'row';
       const check = document.createElement('input');
@@ -65,10 +81,7 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
       play.disabled = line.start === null;
       play.onclick = () => {
         $('video').currentTime = line.start || 0;
-        selectLine(line.id);
-        renderUnits();
-        box.querySelectorAll('.lyricrow').forEach((r) => r.classList.remove('selected'));
-        row.classList.add('selected');
+        editLine();
       };
       const tag = document.createElement('span');
       tag.className = 'flag';
@@ -88,8 +101,7 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
         line.end = null;
         line.flags = ['needs_review'];
         markDirty();
-        selectLine(line.id);
-        renderUnits();
+        editLine();
         tag.textContent = '文字已修改，请重新对齐';
       };
       const times = document.createElement('div');
@@ -108,11 +120,8 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
         times.append(input);
       }
       const choose = document.createElement('button');
-      choose.textContent = '逐字校正';
-      choose.onclick = () => {
-        selectLine(line.id);
-        renderUnits();
-      };
+      choose.textContent = '编辑本句';
+      choose.onclick = editLine;
       const del = document.createElement('button');
       del.textContent = '删除';
       del.onclick = () => {
@@ -174,7 +183,7 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
           normalized: line.normalized || line.text,
           timing_source: 'manual',
           source_start: 0,
-          source_end: line.text.length,
+          source_end: [...line.text].length,
           start,
           end,
           readings: [],
@@ -221,6 +230,9 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
     box.replaceChildren();
     const line = timeline?.lines.find((l) => l.id === selected);
     $('unitTitle').textContent = line ? line.text : '选择一句歌词';
+    $('lineTranslationField').hidden = !line;
+    const translation = line?.translation || '';
+    if (translationInput.value !== translation) translationInput.value = translation;
     if (!line) return;
     for (const u of line.units) {
       const row = document.createElement('div');

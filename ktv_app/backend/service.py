@@ -7,7 +7,9 @@ work in tasks. HTTP routes call this facade; task handlers never call routes.
 from concurrent.futures import ThreadPoolExecutor
 
 from ..lyrics import candidate_evidence
+from ..render_cues import render_cues
 from ..text_normalization import clean_lyric_text
+from ..timeline import Style
 from ..workflow import AlignmentOptions, steps
 from .editing import ProjectEditor
 from .preferences import Preferences
@@ -60,7 +62,7 @@ class Projects:
         with self.lock:
             folder = self.folder(pid)
             p = read_json(folder / "project.json")
-            p["style"].setdefault("auto_complete", True)
+            p["style"] = {**Style().model_dump(), **p["style"]}
             for name in ("media", "candidates", "timeline"):
                 path = folder / (name + ".json")
                 if path.exists():
@@ -89,6 +91,8 @@ class Projects:
             p["lyrics"] = read_json(lyrics_path) if lyrics_path.exists() else []
             for line in p["lyrics"] + (p.get("timeline") or {}).get("lines", []):
                 line.pop("hint", None)
+            if p.get("timeline"):
+                p["render_cues"] = render_cues(p["timeline"], p["song"], p["artist"])
             p["workflow"] = steps(p, bool(p["lyrics"]))
             return p
 

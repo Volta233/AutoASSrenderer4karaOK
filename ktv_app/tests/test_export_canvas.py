@@ -2,7 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from ktv_app.rendering import RenderOptions, export_canvas, render, source_size
+from ktv_app.rendering import (
+    RenderOptions,
+    export_canvas,
+    render,
+    render_size,
+    source_size,
+)
 
 
 @pytest.mark.parametrize(
@@ -35,6 +41,13 @@ def test_size_falls_back_to_the_raw_probe_stream():
     info["raw"]["streams"].append({"codec_type": "video", "width": 720, "height": 480})
     assert source_size(info) == (720, 480)
     assert export_canvas(info) == (1080, 720)
+
+
+def test_auto_canvas_uses_display_orientation_for_rotated_phone_video():
+    info = media(854, 480)
+    info["raw"]["streams"][0]["side_data_list"] = [{"rotation": -90}]
+    assert render_size(info, RenderOptions()) == (720, 1280)
+    assert render_size(info, RenderOptions(width=1280, height=720)) == (1280, 720)
 
 
 def media(width, height, codec="aac"):
@@ -82,6 +95,12 @@ def test_source_at_720p_keeps_its_own_pixels(tmp_path, monkeypatch):
         tmp_path, monkeypatch, media(1920, 1080), RenderOptions()
     )
     assert filters == "pad=ceil(iw/2)*2:ceil(ih/2)*2,subtitles=filename='lyrics.ass'"
+
+
+def test_bundled_typefaces_are_loaded_from_the_render_directory(tmp_path, monkeypatch):
+    (tmp_path / "fonts").mkdir()
+    filters = rendered_filters(tmp_path, monkeypatch, media(1280, 720), RenderOptions())
+    assert filters.endswith("subtitles=filename='lyrics.ass':fontsdir=fonts")
 
 
 def test_explicit_canvas_still_wins_over_the_floor(tmp_path, monkeypatch):

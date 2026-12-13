@@ -2,7 +2,7 @@ import math
 import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Phone(BaseModel):
@@ -28,6 +28,7 @@ class Unit(BaseModel):
 class Line(BaseModel):
     id: str
     text: str
+    translation: str = Field(default="", max_length=120)
     language: str = "zh"
     normalized: str = ""
     source_line: int = 0
@@ -38,6 +39,11 @@ class Line(BaseModel):
     end: float | None = None
     units: list[Unit] = Field(default_factory=list)
     flags: list[str] = Field(default_factory=list)
+
+    @field_validator("translation")
+    @classmethod
+    def one_line_translation(cls, text):
+        return " ".join(text.split())
 
 
 class Timeline(BaseModel):
@@ -87,6 +93,8 @@ class Timeline(BaseModel):
 class Style(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["single", "double"] = "double"
+    double_layout: Literal["center", "staggered"] = "center"
+    show_translation: bool = False
     auto_complete: bool = True
     font: str = "Microsoft YaHei"
     size: int = Field(default=48, ge=12, le=160)
@@ -96,6 +104,21 @@ class Style(BaseModel):
     lead: float = Field(default=0, ge=0, le=10)
     tail: float = Field(default=0.5, ge=0, le=5)
     outline: int = Field(default=3, ge=0, le=10)
+    outline_color: str = Field(default="#121212", pattern=r"^#[0-9a-fA-F]{6}$")
+    spacing: int = Field(default=0, ge=0, le=24)
+    subtitle_effect: Literal["plain", "double", "glow", "soft", "offset"] = "plain"
+    effect_color: str = Field(default="#4C78FF", pattern=r"^#[0-9a-fA-F]{6}$")
+    shadow: int = Field(default=1, ge=0, le=10)
+    bold: bool = True
+    count_in: bool = False
+    count_in_style: Literal["numbers", "lights"] = "numbers"
+    interlude_text: str = Field(default="", max_length=36)
+    title_card: bool = False
+
+    @field_validator("interlude_text")
+    @classmethod
+    def one_line_interlude(cls, text):
+        return " ".join(text.split())
 
 
 def canonical(text):
