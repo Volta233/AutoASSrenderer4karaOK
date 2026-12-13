@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, Request, UploadFile, File, Form
+from fastapi import FastAPI, Request, Response, UploadFile, File, Form
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -319,8 +319,14 @@ def create_app(settings=None):
         return store.get(project["id"])
 
     @app.get("/api/projects/{pid}")
-    def get(pid: str):
-        return store.get(pid)
+    def get(pid: str, request: Request, response: Response):
+        with store.lock:
+            etag = store.view_etag(pid)
+            headers = {"ETag": etag, "Cache-Control": "no-store"}
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers=headers)
+            response.headers.update(headers)
+            return store.get(pid)
 
     @app.put("/api/workflows/{pid}/information")
     def information(pid: str, body: Information):

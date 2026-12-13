@@ -32,6 +32,7 @@ const REQUIRED_NODES = [
   'queryArtist',
   'searchLyrics',
   'adoptedLyrics',
+  'diagnostics',
   'subtitleStyle',
   'stylePreview',
   'stylePreset',
@@ -80,6 +81,8 @@ let renderCueSnapshot = '';
 let savedStyleSnapshot = '';
 let styleSave = null;
 let navigating = false;
+let polling = false;
+let projectETag = null;
 const subtitleTextFields = [
   'font',
   'base',
@@ -304,7 +307,7 @@ function applyProject(p, refresh = true) {
   }
   if (refresh) {
     drawWave();
-    $('diagnostics').textContent = JSON.stringify(timeline?.diagnostics || {}, null, 2);
+    renderDiagnostics();
   }
   renderAlignmentStatus(project, timeline);
   renderCandidates(project, { flush, applyProject, onAdopt: adoptLyrics });
@@ -407,11 +410,34 @@ async function navigateTo(action) {
   }
 }
 
+const diagnosticsPanel = $('diagnostics').closest('details');
+function renderDiagnostics() {
+  if (diagnosticsPanel.open) {
+    const text = JSON.stringify(timeline?.diagnostics || {}, null, 2);
+    const limit = 8000;
+    $('diagnostics').textContent =
+      text.length <= limit ? text : text.slice(0, limit) + '\n… 完整数据见时间轴 JSON';
+  }
+}
+diagnosticsPanel.addEventListener('toggle', renderDiagnostics);
+
+async function requestProject(pid, etag = null) {
+  const response = await fetch('/api/projects/' + pid, {
+    cache: 'no-store',
+    headers: etag ? { 'If-None-Match': etag } : {},
+  });
+  if (response.status === 304) return null;
+  const snapshot = await response.json();
+  if (!response.ok) throw new Error(snapshot.detail || '无法读取工程');
+  return { snapshot, etag: response.headers.get('ETag') };
+}
+
 async function loadProject(pid) {
-  const nextProject = await api('/projects/' + pid);
+  const { snapshot, etag } = await requestProject(pid);
   selected = null;
   peaks = null;
-  applyProject(nextProject);
+  applyProject(snapshot);
+  projectETag = etag;
   $('saveState').textContent = '已连接';
   playbackFailed = false;
   playbackRequested = false;
@@ -505,7 +531,7 @@ async function flush() {
         overlayPlan = null;
         drawWave();
         $('saveState').textContent = '已自动保存';
-        $('diagnostics').textContent = JSON.stringify(timeline.diagnostics, null, 2);
+        renderDiagnostics();
       } else timeline.revision = p.revision;
     } catch (e) {
       dirty = true;
@@ -945,28 +971,25 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 async function poll() {
-  if (!project || dirty || saving || styleSave || navigating) return;
-  const pid = project.id;
+  if (!project || polling || dirty || saving || styleSave || navigating) return;
+  const before = project;
+  const pid = before.id;
+  polling = true;
   try {
-    const p = await api('/projects/' + pid);
-    if (
-      dirty ||
-      saving ||
-      styleSave ||
-      navigating ||
-      p.id !== project?.id ||
-      p.revision < project.revision
-    )
-      return;
-    const changed = p.revision !== project.revision;
-    // Any finished media preparation leads into the lyrics step: the button says
-    // "合成视频并继续", so a composed audio/image video advances like a download.
-    const advanceToLyrics =
-      currentStep === 1 && project.busy && !p.busy && !p.error && !!p.media && p.task === 'media';
-    applyProject(p, changed);
-    if (advanceToLyrics) {
-      await showStep(2);
-      notify('素材已就绪，请从候选歌词里挑一个版本，或导入自己粘贴');
+    const result = await requestProject(pid, projectETag);
+    if (dirty || saving || styleSave || navigating || project !== before) return;
+    const p = result?.snapshot || before;
+    if (result) {
+      if (p.revision < before.revision) return;
+      applyProject(p, p.revision !== before.revision);
+      projectETag = result.etag;
+      // A completed video download or audio/image composition advances to lyrics.
+      if (
+        currentStep === 1 && before.busy && !p.busy && !p.error && p.media && p.task === 'media'
+      ) {
+        await showStep(2);
+        notify('素材已就绪，请从候选歌词里挑一个版本，或导入自己粘贴');
+      }
     }
     if ($('saveState').textContent.startsWith('连接中断')) $('saveState').textContent = '已连接';
     if (!peaks && p.media) await loadWave();
@@ -983,6 +1006,8 @@ async function poll() {
     }
   } catch (e) {
     if (!navigating && project?.id === pid) $('saveState').textContent = '连接中断，正在重试';
+  } finally {
+    polling = false;
   }
 }
 handler(async () => {
@@ -1035,6 +1060,7 @@ document
 $('newWorkflow').onclick = handler(() =>
   navigateTo(async () => {
     project = null;
+    projectETag = null;
     timeline = null;
     selected = null;
     peaks = null;

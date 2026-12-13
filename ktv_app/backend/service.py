@@ -5,6 +5,7 @@ work in tasks. HTTP routes call this facade; task handlers never call routes.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 
 from ..lyrics import candidate_evidence
 from ..render_cues import render_cues
@@ -19,6 +20,8 @@ from .tasks import execute
 
 # Preserve the small public persistence API used by existing integrations.
 __all__ = ["Projects", "read_json", "write_json"]
+
+PROJECT_DETAILS = ("media", "candidates", "timeline")
 
 
 class Projects:
@@ -58,12 +61,24 @@ class Projects:
     def persist_alignment(self, pid, timeline):
         return self.editor.persist_alignment(pid, timeline)
 
+    def view_etag(self, pid):
+        folder = self.folder(pid)
+        files = []
+        for name in ("project", *PROJECT_DETAILS, "lines"):
+            try:
+                stat = (folder / (name + ".json")).stat()
+            except FileNotFoundError:
+                files.append(None)
+            else:
+                files.append((stat.st_ino, stat.st_mtime_ns, stat.st_size))
+        return f'W/"{sha256(repr((pid, files)).encode()).hexdigest()}"'
+
     def get(self, pid):
         with self.lock:
             folder = self.folder(pid)
             p = read_json(folder / "project.json")
             p["style"] = {**Style().model_dump(), **p["style"]}
-            for name in ("media", "candidates", "timeline"):
+            for name in PROJECT_DETAILS:
                 path = folder / (name + ".json")
                 if path.exists():
                     p[name] = read_json(path)

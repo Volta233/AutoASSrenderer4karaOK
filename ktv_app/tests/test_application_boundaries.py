@@ -6,7 +6,9 @@ import subprocess
 import sys
 
 import pytest
+from fastapi.testclient import TestClient
 
+from ktv_app.backend.app import create_app
 from ktv_app.backend.service import Projects
 from ktv_app.backend.storage import read_json, write_json
 from ktv_app.config import Settings
@@ -55,6 +57,49 @@ def test_repository_recovers_only_running_records_and_preserves_timeline(tmp_pat
         assert current["timeline"] == timeline.model_dump()
     finally:
         reopened.pool.shutdown(wait=True)
+
+
+def test_project_poll_skips_unchanged_snapshot_but_detects_progress(
+    tmp_path, monkeypatch
+):
+    app = create_app(Settings(projects=tmp_path / "projects"))
+    store = app.state.projects
+    video = tmp_path / "video.mp4"
+    video.touch()
+    pid = store.create(video, "Song", "Artist", "en")["id"]
+    folder = store.folder(pid)
+    timeline = Timeline(duration=30).model_dump()
+    write_json(folder / "timeline.json", timeline)
+    builds = []
+    get = store.get
+
+    def track_build(project_id):
+        builds.append(project_id)
+        return get(project_id)
+
+    monkeypatch.setattr(store, "get", track_build)
+    with TestClient(app) as client:
+        url = f"/api/projects/{pid}"
+        first = client.get(url)
+        assert first.status_code == 200
+        assert first.json()["timeline"] == timeline
+        headers = {"If-None-Match": first.headers["ETag"]}
+        unchanged = client.get(url, headers=headers)
+        assert unchanged.status_code == 304
+        assert unchanged.content == b""
+        assert builds == [pid]
+
+        store.event(pid, "align", "Sync progress")
+        progress = client.get(url, headers=headers)
+        assert progress.status_code == 200
+        assert progress.json()["events"][-1]["message"] == "Sync progress"
+        assert progress.json()["revision"] == first.json()["revision"]
+
+        timeline["duration"] = 31
+        write_json(folder / "timeline.json", timeline)
+        updated = client.get(url, headers={"If-None-Match": progress.headers["ETag"]})
+        assert updated.status_code == 200
+        assert updated.json()["timeline"]["duration"] == 31
 
 
 def test_source_only_install_preflight_is_actionable_and_creates_no_environment(
