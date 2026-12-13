@@ -45,8 +45,11 @@ def test_preserves_anchors_and_uses_review_cards_for_unbounded_edges():
     assert complete.lines[0].display_kind == "review" and complete.lines[0].start >= 9
     assert complete.lines[2].start >= 4 and complete.lines[2].end <= 8
     assert complete.lines[4].start >= 9 and complete.lines[4].end <= 12
+    complete.lines[2].translation = "本句译文"
     restored = remove_estimates(complete)
     assert [i for i, l in enumerate(restored.lines) if l.start is not None] == [1, 3]
+    assert restored.lines[2].translation == "本句译文"
+    assert complete_timeline(complete).lines[2].translation == "本句译文"
 
 
 def test_zero_space_preserves_anchor_and_outputs_review_cards(tmp_path):

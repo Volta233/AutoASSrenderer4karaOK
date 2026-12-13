@@ -6,6 +6,7 @@ from ...aligners import get_aligner
 from ...aligners.reliable_blocks import align_reliable_blocks
 from ...completion import complete_timeline, remove_estimates
 from ...media import crop
+from ...render_cues import render_cues
 from ...lyrics import contextual_languages
 from ...separation import prepare_alignment_audio
 from ...subtitles import write_bundle
@@ -181,7 +182,12 @@ def alignment(context: TaskContext) -> None:
     )
     # Only create editable subtitles here. Video export stays under explicit user control.
     bundle = folder / "subtitles"
-    write_bundle(timeline, Style.model_validate(p["style"]), bundle)
+    write_bundle(
+        timeline,
+        Style.model_validate(p["style"]),
+        bundle,
+        cues=render_cues(timeline.model_dump(), p["song"], p["artist"]),
+    )
     projects.event(
         pid, "ready", "第三步完成：时间戳已保存。第四步使用本次结果生成字幕视频"
     )

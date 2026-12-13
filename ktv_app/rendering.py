@@ -92,14 +92,29 @@ def replace_audio(video, audio, target, settings):
 
 def source_size(info):
     """Picture size of the input, from media.json or a raw ffprobe result."""
-    width, height = info.get("width"), info.get("height")
-    if width and height:
-        return int(width), int(height)
     stream = next(
-        (s for s in (info.get("raw") or {}).get("streams", []) if s.get("width")),
-        None,
+        (
+            s
+            for s in (info.get("raw") or {}).get("streams", [])
+            if s.get("width") and not s.get("disposition", {}).get("attached_pic")
+        ),
+        {},
     )
-    return (int(stream["width"]), int(stream["height"])) if stream else (None, None)
+    width = info.get("width") or stream.get("width")
+    height = info.get("height") or stream.get("height")
+    if not width or not height:
+        return None, None
+    rotation = next(
+        (
+            data["rotation"]
+            for data in stream.get("side_data_list", [])
+            if "rotation" in data
+        ),
+        0,
+    )
+    if abs(rotation) % 180 == 90:
+        width, height = height, width
+    return int(width), int(height)
 
 
 def export_canvas(info, minimum=MIN_SHORT_EDGE):
@@ -119,6 +134,17 @@ def export_canvas(info, minimum=MIN_SHORT_EDGE):
         return None
     factor = minimum / short
     return even(round(width * factor)), even(round(height * factor))
+
+
+def render_size(info, options):
+    """Final pixel dimensions, including source padding to even dimensions."""
+    if options.width:
+        return options.width, options.height
+    scaled = export_canvas(info)
+    if scaled:
+        return scaled
+    width, height = source_size(info)
+    return (width + width % 2, height + height % 2) if width and height else (1280, 720)
 
 
 def bitrate_floor(width, height):
@@ -203,7 +229,10 @@ def render(video, bundle, info, settings, options, output_name=None, event=None)
         geometry.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
     # Geometry first: subtitles are then drawn at the final picture size, so an
     # upscaled export keeps crisp text instead of scaling burned-in pixels.
-    filters = geometry + ["subtitles=filename='lyrics.ass'"]
+    subtitles = "subtitles=filename='lyrics.ass'"
+    if (folder / "fonts").is_dir():
+        subtitles += ":fontsdir=fonts"
+    filters = geometry + [subtitles]
     cmd += [
         "-vf",
         ",".join(filters),

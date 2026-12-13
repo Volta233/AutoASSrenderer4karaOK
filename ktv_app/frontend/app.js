@@ -1,6 +1,16 @@
 // Four-step UI controller: project state, editing, view updates and user actions.
 import { $, api, notify, handler } from './ui.js';
-import { overlayWindows } from './display-timing.js';
+import { buildOverlayPlan } from './display-timing.js';
+import {
+  automaticPreviewSize,
+  setSubtitleFont,
+  subtitleCanvas,
+  paintOverlayLine,
+  paintPresetSwatch,
+  paintStyleSample,
+  paintRenderCues,
+} from './subtitle-style.js';
+import { initStudio } from './studio.js';
 import { initSettings } from './settings.js';
 import {
   lyricKey,
@@ -22,6 +32,20 @@ const REQUIRED_NODES = [
   'queryArtist',
   'searchLyrics',
   'adoptedLyrics',
+  'subtitleStyle',
+  'stylePreview',
+  'stylePreset',
+  'trackScroll',
+  'exportDialog',
+  'renderCueSummary',
+  'double_layout',
+  'show_translation',
+  'lineTranslation',
+  'lineTranslationField',
+  'subtitle_effect',
+  'effect_color',
+  'count_in_style',
+  'interlude_text',
 ];
 const missingNodes = REQUIRED_NODES.filter((id) => !$(id));
 if (missingNodes.length) {
@@ -48,6 +72,28 @@ let project = null,
   playbackFailed = false,
   playbackRequested = false,
   currentPlayback = '';
+let overlayPlan = null;
+let lastOverlayTime = null;
+let lastOverlayCues = null;
+let renderCues = [];
+let renderCueSnapshot = '';
+let savedStyleSnapshot = '';
+let styleSave = null;
+let navigating = false;
+const subtitleTextFields = [
+  'font',
+  'base',
+  'highlight',
+  'outline_color',
+  'double_layout',
+  'subtitle_effect',
+  'effect_color',
+  'count_in_style',
+  'interlude_text',
+];
+const subtitleNumberFields = ['size', 'position', 'outline', 'shadow', 'tail', 'spacing'];
+const subtitleCheckFields = ['bold', 'count_in', 'title_card', 'show_translation'];
+const drawWave = initStudio(() => ({ project, timeline, peaks }), updatePreviewCanvas);
 const stages = {
   created: '已创建',
   queued: '等待处理',
@@ -90,7 +136,7 @@ function playerSource(p) {
 
 function setSourceMode(mode) {
   sourceMode = mode;
-  document.querySelectorAll('.source-mode').forEach((button) => {
+  document.querySelectorAll('[data-source]').forEach((button) => {
     const active = button.dataset.source === mode;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
@@ -99,10 +145,13 @@ function setSourceMode(mode) {
   $('audioSource').hidden = mode !== 'audio_image';
   $('bilibiliSource').hidden = mode !== 'bilibili';
   $('sourceHint').textContent =
-    mode === 'bilibili' ? '下载视频后继续准备歌词' :
-    mode === 'video' ? '上传一个带画面的视频文件' : '一段音频 + 一张背景图，先合成视频';
-  $('create').textContent = mode === 'bilibili' ? '下载视频并继续' :
-    mode === 'video' ? '准备视频' : '合成视频并继续';
+    mode === 'bilibili'
+      ? '下载视频后继续准备歌词'
+      : mode === 'video'
+        ? '上传一个带画面的视频文件'
+        : '一段音频 + 一张背景图，先合成视频';
+  $('create').textContent =
+    mode === 'bilibili' ? '下载视频并继续' : mode === 'video' ? '准备视频' : '合成视频并继续';
 }
 
 // Step two leads with the retrieved candidates; importing or pasting is the last option.
@@ -115,9 +164,7 @@ function setLyricsSource(mode) {
   $('lyricsSearch').hidden = mode !== 'search';
   $('lyricsManual').hidden = mode !== 'manual';
   $('lyricsHint').textContent =
-    mode === 'search'
-      ? '联网检索后从结果里挑一个最接近的版本'
-      : '导入或粘贴的歌词会直接用于对齐';
+    mode === 'search' ? '联网检索后从结果里挑一个最接近的版本' : '导入或粘贴的歌词会直接用于对齐';
 }
 
 function renderLyricsSummary(p) {
@@ -167,7 +214,7 @@ function fileSize(bytes) {
     : Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
 
-document.querySelectorAll('.source-mode').forEach((button) => {
+document.querySelectorAll('[data-source]').forEach((button) => {
   button.onclick = () => setSourceMode(button.dataset.source);
 });
 document.querySelectorAll('[data-lyrics]').forEach((button) => {
@@ -205,7 +252,8 @@ $('backgroundFile').onchange = () => {
   const image = $('backgroundPreview');
   image.hidden = false;
   image.onload = () => {
-    $('backgroundSummary').textContent = `${file.name} · ${image.naturalWidth} × ${image.naturalHeight} · ${fileSize(file.size)}`;
+    $('backgroundSummary').textContent =
+      `${file.name} · ${image.naturalWidth} × ${image.naturalHeight} · ${fileSize(file.size)}`;
   };
   image.src = backgroundURL;
 };
@@ -222,8 +270,18 @@ async function listProjects() {
 }
 
 function applyProject(p, refresh = true) {
+  const busyChanged = project?.busy !== p.busy;
   project = p;
+  const cues = p.render_cues || [];
+  const cueSnapshot = JSON.stringify(cues);
+  if (cueSnapshot !== renderCueSnapshot) {
+    renderCueSnapshot = cueSnapshot;
+    renderCues = cues;
+  }
   $('workspace').hidden = false;
+  document.querySelector('.statusbar').hidden = false;
+  $('export').disabled = p.busy;
+  $('exportStatus').textContent = p.error || (p.busy ? stages[p.stage] || '正在处理…' : '');
   $('projectTitle').textContent = (p.song || '未命名歌曲') + (p.artist ? ' · ' + p.artist : '');
   $('stage').textContent = stages[p.stage] || p.stage;
   $('stage').className = p.busy ? 'busy' : '';
@@ -232,11 +290,20 @@ function applyProject(p, refresh = true) {
   $('logs').textContent = p.events
     .map((e) => new Date(e.time * 1000).toLocaleTimeString() + ' ' + e.message)
     .join('\n');
-  document.querySelectorAll('#workspace button').forEach((b) => (b.disabled = p.busy));
+  document.querySelectorAll('#workspace button:not([data-tab])').forEach((button) => {
+    if (p.busy || refresh || busyChanged) button.disabled = p.busy;
+  });
+  $('lineTranslation').disabled = p.busy;
   if (refresh) {
     timeline = p.timeline || null;
+    overlayPlan = null;
+  }
+  if (refresh || busyChanged) {
     renderLines();
     renderUnits();
+  }
+  if (refresh) {
+    drawWave();
     $('diagnostics').textContent = JSON.stringify(timeline?.diagnostics || {}, null, 2);
   }
   renderAlignmentStatus(project, timeline);
@@ -249,18 +316,18 @@ function applyProject(p, refresh = true) {
 
 function refreshSteps() {
   const steps = project?.workflow?.steps || [];
+  $('openExport').disabled = !steps[3]?.available;
   document.querySelectorAll('[data-step]').forEach((b) => {
     const i = Number(b.dataset.step);
     b.disabled = i > 1 && !steps[i - 1]?.available;
     b.classList.toggle('active', i === currentStep);
     b.setAttribute('aria-current', i === currentStep ? 'step' : 'false');
-    b.querySelector('i').textContent = steps[i - 1]?.complete ? '✓' : '';
   });
   document.querySelectorAll('[data-next]').forEach((b) => {
     const i = Number(b.dataset.next);
     b.disabled = !!project?.busy || (i > 1 && !steps[i - 1]?.available);
   });
-  $('create').disabled = !!project?.busy;
+  $('create').disabled = navigating || !!project?.busy;
   $('saveInfo').hidden = !project;
   $('saveInfo').disabled = !!project?.busy;
   $('retryMedia').hidden = !project;
@@ -271,10 +338,15 @@ function refreshSteps() {
       }`
     : '';
   const source = project?.media_source;
-  $('downloadStatus').textContent = source?.kind === 'bilibili'
-    ? project.error || (project.busy ? project.events.at(-1)?.message || '等待下载…' :
-      project.media ? '下载与素材准备已完成，可以确认歌词' : '点击下载视频并继续')
-    : '';
+  $('downloadStatus').textContent =
+    source?.kind === 'bilibili'
+      ? project.error ||
+        (project.busy
+          ? project.events.at(-1)?.message || '等待下载…'
+          : project.media
+            ? '下载与素材准备已完成，可以确认歌词'
+            : '点击下载视频并继续')
+      : '';
   $('sourceCurrent').hidden = !source;
   $('sourceCurrent').textContent = source
     ? `当前素材：${source.kind === 'bilibili' ? 'B站视频' : source.kind === 'audio_image' ? '音频 + 背景图' : '视频'} · ${project.video_name || '未命名'}`
@@ -296,8 +368,13 @@ async function showStep(step) {
   }
   await flush();
   currentStep = step;
+  document.querySelector('aside').scrollTop = 0;
   document.querySelectorAll('.step-panel').forEach((p) => (p.hidden = p.id !== 'step' + step));
   refreshSteps();
+  if (step === 4) {
+    drawStylePreview();
+    if ($('video').paused && $('video').currentTime === 0) seekFirstLyric();
+  }
   if (project) {
     sessionStorage.setItem('ktvWorkflow', project.id);
     sessionStorage.setItem('ktvStep', String(step));
@@ -308,12 +385,34 @@ async function showStep(step) {
   });
 }
 
+async function navigateTo(action) {
+  if (navigating) return;
+  const editor = document.querySelector('aside');
+  navigating = true;
+  $('projectList').disabled = $('newWorkflow').disabled = true;
+  refreshSteps();
+  try {
+    await flush();
+    if (dirty) return;
+    editor.inert = !$('subtitleStyle').querySelector(':invalid');
+    if (styleSave) await styleSave;
+    if (hasStyleChanges()) await saveStyle();
+    await action();
+  } finally {
+    navigating = false;
+    editor.inert = false;
+    $('projectList').disabled = $('newWorkflow').disabled = false;
+    $('projectList').value = project?.id || '';
+    refreshSteps();
+  }
+}
+
 async function loadProject(pid) {
-  await flush();
-  dirty = false;
+  const nextProject = await api('/projects/' + pid);
   selected = null;
   peaks = null;
-  applyProject(await api('/projects/' + pid));
+  applyProject(nextProject);
+  $('saveState').textContent = '已连接';
   playbackFailed = false;
   playbackRequested = false;
   currentPlayback = project.playback || '';
@@ -324,8 +423,10 @@ async function loadProject(pid) {
     setSourceMode('bilibili');
     $('bilibiliURL').value = project.media_source.url;
   }
+  $('video').pause();
   if (project.media) $('video').src = playerSource(project);
   else $('video').removeAttribute('src');
+  updatePreviewCanvas();
   $('lyrics').value = (project.lyrics || project.timeline?.lines || [])
     .map((l) => l.text)
     .join('\n');
@@ -336,21 +437,34 @@ async function loadProject(pid) {
   const opts = timeline?.diagnostics?.alignment_options || {};
   $('vocalStart').value = opts.vocal_start ?? '';
   $('vocalEnd').value = opts.vocal_end ?? '';
-  for (const key of ['font', 'size', 'position', 'base', 'highlight', 'tail'])
+  for (const key of [...subtitleTextFields, ...subtitleNumberFields])
     $(key).value = project.style[key];
-  await loadWave();
+  for (const key of subtitleCheckFields) $(key).checked = project.style[key];
+  if (project.style.mode === 'single') $('double_layout').value = 'single';
+  savedStyleSnapshot = JSON.stringify(styleValues());
+  overlayPlan = null;
   $('projectList').value = pid;
   updateModelHint();
+  void loadWave();
 }
 async function loadWave() {
   if (!project?.media) return;
+  const pid = project.id;
+  let waveform = null;
   try {
-    peaks = await fetch(fileURL('waveform.json')).then((r) => r.json());
-    drawWave();
-  } catch {}
+    const response = await fetch(fileURL('waveform.json'));
+    if (response.ok) waveform = await response.json();
+  } catch {
+    // The player still works without a waveform.
+  }
+  if (project?.id !== pid) return;
+  peaks = waveform;
+  drawWave();
 }
 
 function markDirty() {
+  overlayPlan = null;
+  drawWave();
   dirty = true;
   $('saveState').textContent = '有修改，正在自动保存…';
   clearTimeout(saveTimer);
@@ -379,7 +493,17 @@ async function flush() {
       });
       project = p;
       if (!dirty) {
-        timeline = p.timeline;
+        // The edit API keeps row order. Keep the objects referenced by the open editor.
+        const lines = timeline.lines;
+        p.timeline.lines.forEach((savedLine, i) => {
+          const line = lines[i],
+            units = line.units;
+          savedLine.units.forEach((savedUnit, j) => Object.assign(units[j], savedUnit));
+          Object.assign(line, savedLine, { units });
+        });
+        Object.assign(timeline, p.timeline, { lines });
+        overlayPlan = null;
+        drawWave();
         $('saveState').textContent = '已自动保存';
         $('diagnostics').textContent = JSON.stringify(timeline.diagnostics, null, 2);
       } else timeline.revision = p.revision;
@@ -396,31 +520,145 @@ async function flush() {
 }
 
 function styleValues() {
-  return {
-    ...project.style,
-    auto_complete: true,
-    mode: 'double',
-    font: $('font').value,
-    size: Number($('size').value),
-    position: Number($('position').value),
-    base: $('base').value,
-    highlight: $('highlight').value,
-    lead: 0,
-    tail: Number($('tail').value),
-  };
+  const style = { ...project.style, auto_complete: true, mode: 'double', lead: 0 };
+  for (const key of subtitleTextFields) style[key] = $(key).value;
+  if (style.double_layout === 'single') {
+    style.mode = 'single';
+    style.double_layout = 'center';
+  }
+  style.interlude_text = style.interlude_text.trim().replace(/\s+/gu, ' ');
+  for (const key of subtitleNumberFields) {
+    const input = $(key);
+    if (input.validity.valid) style[key] = input.valueAsNumber;
+  }
+  for (const key of subtitleCheckFields) style[key] = $(key).checked;
+  return style;
+}
+function hasStyleChanges() {
+  return (
+    !!project &&
+    ($('subtitleStyle').querySelector(':invalid') ||
+      JSON.stringify(styleValues()) !== savedStyleSnapshot)
+  );
 }
 async function saveStyle() {
-  project = await api(`/projects/${project.id}/style`, 'PUT', styleValues());
+  while (styleSave) await styleSave;
+  const invalid = $('subtitleStyle').querySelector(':invalid');
+  if (invalid) {
+    await showStep(4);
+    switchTab(invalid.closest('section').id);
+    if ($('exportDialog').open) $('exportDialog').close();
+    invalid.reportValidity();
+    throw Error('请修正字幕样式中的数值');
+  }
+  const pid = project.id;
+  const style = styleValues();
+  styleSave = (async () => {
+    const updated = await api(`/projects/${pid}/style`, 'PUT', style);
+    if (project?.id === pid) {
+      project.style = updated.style;
+      savedStyleSnapshot = JSON.stringify(style);
+    }
+  })();
+  try {
+    await styleSave;
+  } finally {
+    styleSave = null;
+  }
 }
+$('saveSubtitleStyle').onclick = handler(async () => {
+  await saveStyle();
+  notify('字幕样式已保存');
+});
+$('subtitleStyle').addEventListener('input', drawStylePreview);
+const presets = await fetch('/presets.json').then((response) => response.json());
+let sampleName = Object.keys(presets)[0];
+
+function switchTab(id) {
+  for (const tab of document.querySelectorAll('[data-tab]')) {
+    const active = tab.dataset.tab === id;
+    tab.setAttribute('aria-pressed', String(active));
+    $(tab.dataset.tab).hidden = !active;
+  }
+}
+for (const tab of document.querySelectorAll('[data-tab]')) {
+  tab.onclick = () => switchTab(tab.dataset.tab);
+}
+
+function seekFirstLyric() {
+  const first = timeline?.lines.find(
+    (line) => line.start != null && line.display_kind !== 'review',
+  );
+  if (first && $('video').readyState) {
+    $('video').currentTime = first.start + 0.48 * (first.end - first.start);
+  }
+}
+
+function applyPreset(preset) {
+  for (const [key, value] of Object.entries(preset)) {
+    if (key === 'mode') continue;
+    if (typeof value === 'boolean') $(key).checked = value;
+    else $(key).value = value;
+  }
+  if (preset.mode === 'single') $('double_layout').value = 'single';
+}
+
+function showSample(name) {
+  sampleName = name;
+  for (const button of $('sampler').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.preset === name));
+  }
+  paintStyleSample($('stylePreview').getContext('2d'), presets[name]);
+}
+
+for (const gallery of document.querySelectorAll('.gallery')) {
+  for (const [name, preset] of Object.entries(presets)) {
+    const button = document.createElement('button');
+    button.dataset.preset = name;
+    button.setAttribute('aria-label', name);
+    button.title = name + ' · ' + preset.font;
+    const canvas = document.createElement('canvas');
+    canvas.width = 380;
+    canvas.height = 164;
+    button.append(canvas);
+    gallery.append(button);
+    button.onclick = () => {
+      if (gallery.id !== 'stylePreset') {
+        showSample(name);
+        return;
+      }
+      applyPreset(preset);
+      drawStylePreview();
+    };
+  }
+}
+const presetButtons = $('stylePreset').querySelectorAll('button');
+function paintGallery() {
+  for (const button of document.querySelectorAll('[data-preset]')) {
+    const name = button.dataset.preset;
+    paintPresetSwatch(button.firstElementChild.getContext('2d'), name, presets[name]);
+  }
+  showSample(sampleName);
+  overlayPlan = null;
+}
+paintGallery();
+document.fonts.ready.then(paintGallery);
+document.fonts.addEventListener('loadingdone', paintGallery);
+$('sizeSlider').oninput = () => {
+  $('size').value = $('sizeSlider').value;
+};
+$('video').addEventListener('loadedmetadata', () => {
+  if (currentStep === 4 && $('video').currentTime === 0) seekFirstLyric();
+});
+$('overlayEnabled').onchange = () => {
+  $('stylePreview').style.visibility = $('overlayEnabled').checked ? 'visible' : 'hidden';
+  overlayPlan = null;
+};
+
 async function task(action, options = {}) {
+  const pid = project.id;
   await flush();
-  if (action === 'search')
-    options = {
-    };
-  if (action === 'segment')
-    options = {
-      ...options,
-    };
+  if (dirty || project?.id !== pid) return;
   if (['align', 'complete'].includes(action)) options = alignmentOptions();
   if (action === 'export') await saveStyle();
   const step = {
@@ -431,102 +669,79 @@ async function task(action, options = {}) {
     complete: 3,
     export: 4,
   }[action];
-  applyProject(
-    await api(
-      step ? `/workflows/${project.id}/steps/${step}` : `/projects/${project.id}/tasks`,
-      'POST',
-      {
-        action,
-        options,
-      },
-    ),
-    false,
+  const updated = await api(
+    step ? `/workflows/${pid}/steps/${step}` : `/projects/${pid}/tasks`,
+    'POST',
+    { action, options },
   );
+  if (project?.id === pid) applyProject(updated, false);
 }
 
-function drawWave() {
-  const canvas = $('wave'),
-    ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!peaks) return;
-  const duration = project.media.duration;
-  ctx.fillStyle = '#5f7694';
-  const top = canvas.height / 2;
-  peaks.peaks.forEach((p, i) => {
-    const x =
-      ((peaks.origin + (i / peaks.peaks.length) * peaks.duration) / duration) * canvas.width;
-    ctx.fillRect(
-      x,
-      top - p * top,
-      Math.max(1, ((peaks.duration / duration) * canvas.width) / peaks.peaks.length),
-      p * canvas.height,
+function drawStylePreview() {
+  if (!project || currentStep !== 4) return;
+  overlayPlan = null;
+  const style = styleValues();
+  $('sizeSlider').value = style.size;
+  document.querySelector('output[for="spacing"]').value = style.spacing;
+  document.querySelector('output[for="position"]').value = Math.round(style.position * 100) + '%';
+  $('effect_color').disabled = style.subtitle_effect === 'plain';
+  $('count_in_style').disabled = !style.count_in;
+  for (const button of presetButtons) {
+    const matches = Object.entries(presets[button.dataset.preset]).every(
+      ([key, value]) => style[key] === value,
     );
-  });
-  if (timeline) {
-    ctx.fillStyle = '#ffce4b';
-    for (const l of timeline.lines)
-      if (l.start !== null)
-        ctx.fillRect(
-          (l.start / duration) * canvas.width,
-          5,
-          Math.max(2, ((l.end - l.start) / duration) * canvas.width),
-          6,
-        );
+    button.setAttribute('aria-pressed', String(matches));
   }
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(($('video').currentTime / duration) * canvas.width, 0, 2, canvas.height);
+  const cues = project.render_cues || [];
+  const summary = [];
+  if (style.count_in) {
+    const entries = cues.filter((cue) => cue.kind === 'count_in' && cue.text === '3').length;
+    summary.push(entries ? `将在 ${entries} 处入唱前倒数 3 秒` : '这首歌暂无适合倒数的入唱点');
+  }
+  if (style.title_card) {
+    summary.push(
+      cues.some((cue) => cue.kind === 'title_card') ? '片头会显示歌曲信息' : '无歌曲信息或前奏太短',
+    );
+  }
+  if (style.interlude_text) {
+    const breaks = cues.filter((cue) => cue.kind === 'interlude').length;
+    summary.push(breaks ? `将在 ${breaks} 处长间奏显示提示` : '暂无可显示提示的长间奏');
+  }
+  const info = $('renderCueSummary');
+  info.hidden = !summary.length;
+  info.textContent = summary.length ? `${summary.join('。')}。` : '';
 }
 
 function drawOverlay() {
-  const ctx = $('overlay').getContext('2d');
-  ctx.clearRect(0, 0, 1280, 720);
+  requestAnimationFrame(drawOverlay);
+  const canvas = $('overlay');
   if (!timeline || !$('overlayEnabled').checked) {
-    requestAnimationFrame(drawOverlay);
+    if (lastOverlayTime !== null) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      lastOverlayTime = null;
+    }
     return;
   }
-  const now = $('video').currentTime,
-    s = styleValues(),
-    windows = overlayWindows(timeline, s);
-  ctx.font = `bold ${s.size}px "${s.font.replaceAll('"', '')}",sans-serif`;
-  ctx.textBaseline = 'bottom';
-  ctx.lineJoin = 'round';
-  timeline.lines.forEach((line) => {
-    const w = windows.get(line.id);
-    if (!w || now < w.start || now >= w.end) return;
-    const review = line.display_kind === 'review',
-      y = review ? 100 : 720 * s.position - (s.mode === 'double' ? (1 - w.slot) * s.size * 1.4 : 0),
-      x = (1280 - ctx.measureText(line.text).width) / 2;
-    ctx.strokeStyle = '#121212';
-    ctx.lineWidth = s.outline * 2;
-    ctx.strokeText(line.text, x, y);
-    ctx.fillStyle = s.base;
-    ctx.fillText(line.text, x, y);
-    if (review) return;
-    for (const u of line.units) {
-      if (
-        u.start === null ||
-        now < u.start ||
-        (!s.auto_complete && u.timing_source === 'estimated')
-      )
-        continue;
-      const a = x + ctx.measureText(line.text.slice(0, u.source_start)).width,
-        b = x + ctx.measureText(line.text.slice(0, u.source_end)).width,
-        p = Math.min(1, (now - u.start) / (u.end - u.start));
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(a, y - s.size * 1.4, (b - a) * p, s.size * 1.6);
-      ctx.clip();
-      ctx.fillStyle = s.highlight;
-      ctx.fillText(line.text, x, y);
-      ctx.restore();
-    }
-  });
-  requestAnimationFrame(drawOverlay);
+  const now = $('video').currentTime;
+  const cues = renderCues;
+  if (overlayPlan && now === lastOverlayTime && cues === lastOverlayCues) return;
+  if (!overlayPlan) {
+    const style = styleValues();
+    overlayPlan = { style, lines: buildOverlayPlan(timeline, style) };
+  }
+  lastOverlayTime = now;
+  lastOverlayCues = cues;
+  const { style, lines } = overlayPlan;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  setSubtitleFont(ctx, style);
+  for (const line of lines) {
+    if (now >= line.start && now < line.end) paintOverlayLine(ctx, line, style, now);
+  }
+  if (cues) paintRenderCues(ctx, cues, now, style);
 }
-$('create').onclick = handler(async () => {
-  await flush();
-  $('create').disabled = true;
-  try {
+$('create').onclick = handler(() =>
+  navigateTo(async () => {
     const data = new FormData();
     for (const key of ['song', 'artist', 'language']) data.append(key, $(key).value);
     let p;
@@ -534,7 +749,10 @@ $('create').onclick = handler(async () => {
       const url = $('bilibiliURL').value.trim();
       if (!url) throw Error('请先输入 B站视频链接或 BV号');
       p = await api('/bilibili', 'POST', {
-        url, song: $('song').value, artist: $('artist').value, language: $('language').value,
+        url,
+        song: $('song').value,
+        artist: $('artist').value,
+        language: $('language').value,
       });
     } else if (sourceMode === 'audio_image') {
       const audio = $('audioFile').files[0],
@@ -559,18 +777,22 @@ $('create').onclick = handler(async () => {
     // Submit the job before refreshing the surrounding views: a failed view
     // update must not leave the project sitting at "created" with no task.
     await loadProject(p.id);
+    if (sampleName !== Object.keys(presets)[0]) {
+      applyPreset(presets[sampleName]);
+      await saveStyle();
+    }
     await task('media');
     await listProjects();
     await showStep(1);
-  } finally {
-    $('create').disabled = !!project?.busy;
-  }
-});
-$('projectList').onchange = handler(async () => {
-  if ($('projectList').value) {
-    await loadProject($('projectList').value);
+  }),
+);
+$('projectList').onchange = handler(() => {
+  const pid = $('projectList').value;
+  return navigateTo(async () => {
+    if (!pid || pid === project?.id) return;
+    await loadProject(pid);
     await showStep(project.workflow?.recommended_step || 1);
-  }
+  });
 });
 document
   .querySelectorAll('[data-task]')
@@ -676,37 +898,67 @@ function renderOptions() {
   }
   return options;
 }
-$('export').onclick = handler(() => task('export', renderOptions()));
-$('wave').onclick = (e) => {
-  if (project?.media) {
-    const r = $('wave').getBoundingClientRect();
-    $('video').currentTime = ((e.clientX - r.left) / r.width) * project.media.duration;
+function updatePreviewCanvas() {
+  const player = $('playerBox');
+  const video = $('video');
+  const output = $('resolution').value;
+  const media = project?.media;
+  if (!media) {
+    player.style.removeProperty('--ratio');
+    $('dimensions').textContent = '';
+    return;
   }
-};
-$('video').ontimeupdate = () => {
-  $('time').textContent = $('video').currentTime.toFixed(2) + ' 秒';
-  drawWave();
-};
-$('video').onloadedmetadata = () => {
-  const v = $('video');
-  if (v.videoWidth && v.videoHeight)
-    $('playerBox').style.aspectRatio = `${v.videoWidth}/${v.videoHeight}`;
-};
+  const videoWidth = video.videoWidth || media.width || 1280;
+  const videoHeight = video.videoHeight || media.height || 720;
+  const [width, height] = output
+    ? output.split('x').map(Number)
+    : automaticPreviewSize(videoWidth, videoHeight);
+  const canvas = $('overlay');
+  const logical = subtitleCanvas(width, height);
+  player.style.setProperty('--ratio', width / height);
+  $('dimensions').textContent = width + ' × ' + height;
+  if (canvas.width !== logical.width || canvas.height !== logical.height) {
+    canvas.width = logical.width;
+    canvas.height = logical.height;
+    overlayPlan = null;
+  }
+}
+$('resolution').onchange = updatePreviewCanvas;
+$('openExport').onclick = handler(async () => {
+  await flush();
+  if (dirty) return;
+  $('exportDialog').showModal();
+});
+$('closeExport').onclick = () => $('exportDialog').close();
+$('export').onclick = handler(async () => {
+  try {
+    await task('export', renderOptions());
+  } catch (error) {
+    $('exportStatus').textContent = error.message;
+    throw error;
+  }
+});
 window.addEventListener('beforeunload', (e) => {
-  if (dirty || saving) {
+  if (dirty || saving || styleSave || hasStyleChanges()) {
     e.preventDefault();
     e.returnValue = '';
   }
 });
 async function poll() {
-  if (!project || dirty || saving) return;
+  if (!project || dirty || saving || styleSave || navigating) return;
+  const pid = project.id;
   try {
-    const p = await api('/projects/' + project.id);
-    if (dirty || saving || p.id !== project.id || p.revision < project.revision) return;
+    const p = await api('/projects/' + pid);
+    if (
+      dirty ||
+      saving ||
+      styleSave ||
+      navigating ||
+      p.id !== project?.id ||
+      p.revision < project.revision
+    )
+      return;
     const changed = p.revision !== project.revision;
-    const editing =
-      $('workspace').contains(document.activeElement) &&
-      ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     // Any finished media preparation leads into the lyrics step: the button says
     // "合成视频并继续", so a composed audio/image video advances like a download.
     const advanceToLyrics =
@@ -718,6 +970,7 @@ async function poll() {
     }
     if ($('saveState').textContent.startsWith('连接中断')) $('saveState').textContent = '已连接';
     if (!peaks && p.media) await loadWave();
+    if (navigating || project?.id !== pid) return;
     if (p.media && !$('video').getAttribute('src')) $('video').src = playerSource(p);
     if (p.playback && currentPlayback !== p.playback) {
       currentPlayback = p.playback;
@@ -729,7 +982,7 @@ async function poll() {
       await task('playback');
     }
   } catch (e) {
-    $('saveState').textContent = '连接中断，正在重试';
+    if (!navigating && project?.id === pid) $('saveState').textContent = '连接中断，正在重试';
   }
 }
 handler(async () => {
@@ -743,10 +996,12 @@ handler(async () => {
   const last = sessionStorage.getItem('ktvWorkflow');
   if (last) {
     try {
-      await loadProject(last);
-      await showStep(
-        Number(sessionStorage.getItem('ktvStep')) || project.workflow.recommended_step,
-      );
+      await navigateTo(async () => {
+        await loadProject(last);
+        await showStep(
+          Number(sessionStorage.getItem('ktvStep')) || project.workflow.recommended_step,
+        );
+      });
     } catch {
       sessionStorage.removeItem('ktvWorkflow');
     }
@@ -771,29 +1026,35 @@ function updateModelHint() {
   $('modelHint').textContent = locatorReady
     ? 'Kim 人声提取 → 歌词识别 → TIFA 同步'
     : '识别组件未安装，请按安装说明准备。';
-  $('modelHint').closest('details').open = !locatorReady;
+  $('modelHint').closest('details').open = !locatorReady && !timeline;
 }
 
 document
   .querySelectorAll('[data-step],[data-next]')
   .forEach((b) => (b.onclick = handler(() => showStep(Number(b.dataset.step || b.dataset.next)))));
-$('newWorkflow').onclick = handler(async () => {
-  await flush();
-  project = null;
-  timeline = null;
-  selected = null;
-  peaks = null;
-  $('video').pause();
-  $('video').removeAttribute('src');
-  $('workspace').hidden = true;
-  $('projectList').value = '';
-  for (const key of ['song', 'artist']) $(key).value = '';
-  resetSourceInputs();
-  $('language').value = 'auto';
-  sessionStorage.removeItem('ktvWorkflow');
-  sessionStorage.removeItem('ktvStep');
-  await showStep(1);
-});
+$('newWorkflow').onclick = handler(() =>
+  navigateTo(async () => {
+    project = null;
+    timeline = null;
+    selected = null;
+    peaks = null;
+    $('video').pause();
+    $('video').removeAttribute('src');
+    updatePreviewCanvas();
+    $('workspace').hidden = true;
+    document.querySelector('.statusbar').hidden = true;
+    $('projectTitle').textContent = '字幕试映';
+    showSample(Object.keys(presets)[0]);
+    drawWave();
+    $('projectList').value = '';
+    for (const key of ['song', 'artist']) $(key).value = '';
+    resetSourceInputs();
+    $('language').value = 'auto';
+    sessionStorage.removeItem('ktvWorkflow');
+    sessionStorage.removeItem('ktvStep');
+    await showStep(1);
+  }),
+);
 $('saveInfo').onclick = handler(async () => {
   await flush();
   applyProject(

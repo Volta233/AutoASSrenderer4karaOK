@@ -1,6 +1,7 @@
 """Audit tracked/public source paths without displaying possible secret values."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,12 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+UI_ASSETS = {
+    "ktv_app/frontend/scenes.jpg": "ff564beb322af3d1f9995a1faa49bf33d677562b481f4f7cd66fb817bd37de08",
+    "ktv_app/frontend/coast.jpg": "8c44d71c855b79f689d492665b88cd3d434f95e8d5a6327ab296c43906f46172",
+    "ktv_app/frontend/fonts/MaShanZheng-Regular.ttf": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb",
+    "ktv_app/frontend/fonts/ZCOOLKuaiLe-Regular.ttf": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d",
+}
 IGNORED = {
     ".git",
     ".runtime",
@@ -84,6 +91,10 @@ def inspect(files):
             ".key",
         ):
             issues.append(dict(file=rel.as_posix(), reason="private_or_binary_file"))
+        if rel.as_posix() in UI_ASSETS:
+            if hashlib.sha256(p.read_bytes()).hexdigest() != UI_ASSETS[rel.as_posix()]:
+                issues.append(dict(file=rel.as_posix(), reason="unexpected_ui_asset"))
+            continue
         if p.stat().st_size > 5 * 1024 * 1024:
             issues.append(
                 dict(file=rel.as_posix(), reason="unexpected_large_source_file")

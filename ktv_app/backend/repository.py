@@ -14,6 +14,11 @@ from ..bilibili import parse_link
 from .storage import read_json, write_json
 
 
+def new_project_style():
+    presets = Path(__file__).resolve().parents[1] / "frontend" / "presets.json"
+    return Style.model_validate(read_json(presets)["海风手记"]).model_dump()
+
+
 class ProjectRepository:
     def __init__(self, root: Path, recover_interrupted: bool = True):
         self.root = root
@@ -74,7 +79,7 @@ class ProjectRepository:
                     "revision": 0,
                     "events": [],
                     "error": None,
-                    "style": Style().model_dump(),
+                    "style": new_project_style(),
                     "artifacts": [],
                 }
                 write_json(folder / "project.json", value)
@@ -100,7 +105,7 @@ class ProjectRepository:
             "revision": 0,
             "events": [],
             "error": None,
-            "style": Style().model_dump(),
+            "style": new_project_style(),
             "artifacts": [],
         }
         write_json(folder / "project.json", value)
@@ -137,7 +142,7 @@ class ProjectRepository:
             "revision": 0,
             "events": [],
             "error": None,
-            "style": Style().model_dump(),
+            "style": new_project_style(),
             "artifacts": [],
         }
         write_json(folder / "project.json", value)

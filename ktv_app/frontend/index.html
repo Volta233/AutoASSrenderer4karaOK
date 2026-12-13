@@ -4,341 +4,559 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>映词 · LyriFrame</title>
-    <link rel="stylesheet" href="/style.css?v=release-1.5.3" />
+    <link rel="stylesheet" href="/style.css?v=studio" />
   </head>
   <body>
-    <header class="app-header">
-      <div class="brand">
-        <span class="brandmark" aria-hidden="true">映</span>
-        <h1>映词 <small>LyriFrame</small></h1>
-      </div>
-      <div class="row header-actions">
-        <select id="projectList" aria-label="打开项目">
+    <header>
+      <h1>
+        <span class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></span>映词
+        <small>LyriFrame</small>
+      </h1>
+      <label class="projects"
+        ><i data-icon="folder" aria-hidden="true"></i
+        ><select id="projectList" aria-label="打开项目">
           <option value="">打开项目…</option>
-        </select>
-        <button id="newWorkflow">新建项目</button
-        ><button id="openSettings" aria-haspopup="dialog">设置</button>
+        </select></label
+      >
+      <div class="header-actions">
+        <button id="newWorkflow"><i data-icon="plus" aria-hidden="true"></i>新建项目</button>
+        <button class="icon" id="openSettings" title="设置" aria-label="设置">
+          <i data-icon="settings" aria-hidden="true"></i>
+        </button>
+        <button id="openExport" class="primary" disabled>
+          <i data-icon="export" aria-hidden="true"></i>导出
+        </button>
       </div>
     </header>
     <main>
-      <nav class="stepnav" aria-label="制作步骤">
-        <button data-step="1" class="active"><b>1</b><span>准备素材</span><i></i></button>
-        <button data-step="2" disabled><b>2</b><span>确认歌词</span><i></i></button>
-        <button data-step="3" disabled><b>3</b><span>歌词同步</span><i></i></button>
-        <button data-step="4" disabled><b>4</b><span>导出视频</span><i></i></button>
+      <nav aria-label="制作工具">
+        <button data-step="1" class="active">
+          <i data-icon="film" aria-hidden="true"></i>素材
+        </button>
+        <button data-step="2" disabled><i data-icon="lyrics" aria-hidden="true"></i>歌词</button>
+        <button data-step="3" disabled><i data-icon="wave" aria-hidden="true"></i>同步</button>
+        <button data-step="4" disabled><i data-icon="text" aria-hidden="true"></i>字幕</button>
       </nav>
-      <section id="step1" class="step-panel setup-panel">
-        <div class="stepheading"><h2>准备素材</h2></div>
-        <section class="card">
-          <div class="source-switch" role="group" aria-label="素材来源">
-            <button type="button" class="source-mode active" data-source="video" aria-pressed="true">
-              歌曲视频
+      <section class="studio" aria-label="视频工作区">
+        <div class="monitor-bar">
+          <h2 id="projectTitle">字幕试映</h2>
+          <div class="row">
+            <span id="dimensions"></span>
+            <button id="toggleTimeline" aria-controls="timelinePanel" aria-expanded="false">
+              <i data-icon="wave" aria-hidden="true"></i>时间轴
             </button>
-            <button type="button" class="source-mode" data-source="audio_image" aria-pressed="false">
-              音频 + 背景图
-            </button>
-            <button type="button" class="source-mode" data-source="bilibili" aria-pressed="false">
-              B站视频链接
-            </button>
-            <span id="sourceHint" class="muted">上传一个带画面的视频文件</span>
-          </div>
-          <p id="sourceCurrent" class="source-meta muted" hidden></p>
-          <div id="videoSource">
-            <label class="video-picker"
-              ><strong>添加歌曲视频</strong><span class="muted">MP4、MKV、MOV、AVI、WebM</span
-              ><input id="videoFile" type="file" accept="video/*,.mkv,.mov,.avi,.webm"
-            /></label>
-            <details class="advanced">
-              <summary>使用本地路径</summary>
-              <label>视频路径<input id="videoPath" placeholder="D:\歌曲\演唱.mp4" /></label>
-            </details>
-          </div>
-          <div id="bilibiliSource" hidden>
-            <label class="video-picker"><strong>从 B站下载歌曲视频</strong>
-              <span class="muted">粘贴视频链接或 BV号；链接中的分P会一并保留</span>
-              <input id="bilibiliURL" type="text" aria-label="B站视频链接或 BV号"
-                placeholder="https://www.bilibili.com/video/BV18i421e7cJ/ 或 BV18i421e7cJ" />
-            </label>
-            <p class="source-note muted">下载公开可用的画面与原始音轨，完成素材准备后自动进入确认歌词。下载失败可点击「重新准备」。</p>
-            <p id="downloadStatus" class="source-meta muted" role="status" aria-live="polite"></p>
-          </div>
-          <div id="audioSource" hidden>
-            <label class="video-picker"
-              ><strong>添加歌曲音频</strong><span class="muted">MP3、M4A、WAV、FLAC</span
-              ><input id="audioFile" type="file" accept=".mp3,.m4a,.wav,.flac,.aac,.ogg,audio/*"
-            /></label>
-            <p id="audioSummary" class="source-meta muted" role="status">选择音频后会显示时长</p>
-            <label class="video-picker"
-              ><strong>添加背景图</strong><span class="muted">JPG、PNG、WebP、BMP</span
-              ><input id="backgroundFile" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,image/*"
-            /></label>
-            <div class="background-preview">
-              <img id="backgroundPreview" alt="背景图预览" hidden />
-              <p id="backgroundSummary" class="source-meta muted">
-                选择一张图后会在这里预览；字幕叠加在画面下方。
-              </p>
-            </div>
-            <div class="formgrid source-options">
-              <label
-                >画布<select id="canvas">
-                  <option value="">跟随图片比例</option>
-                  <option value="1920x1080">1920 × 1080 横屏</option>
-                  <option value="1280x720">1280 × 720 横屏</option>
-                  <option value="1080x1920">1080 × 1920 竖屏</option>
-                </select></label
-              >
-            </div>
-            <p class="source-note muted">
-              音频与背景图会先合成为视频，之后再走完全相同的流程；成片音轨来自这段音频。
-            </p>
-          </div>
-          <div class="formgrid song-fields">
-            <label>歌曲名<input id="song" placeholder="输入歌名" /></label>
-            <label>歌手<input id="artist" placeholder="选填" /></label>
-            <label
-              >演唱语言<select id="language">
-                <option value="auto">自动识别</option>
-                <option value="zh">中文</option>
-                <option value="ja">日语</option>
-                <option value="en">英语</option>
-              </select></label
+            <label class="visibility"
+              ><input type="checkbox" id="overlayEnabled" checked /><i
+                data-icon="eye"
+                aria-hidden="true"
+              ></i
+              >字幕</label
             >
           </div>
-          <div class="row actions">
-            <button id="create" class="primary">准备视频</button
-            ><button id="saveInfo" hidden>保存信息</button
-            ><button data-task="media" id="retryMedia" hidden>重新准备</button
-            ><span id="mediaSummary" class="muted" role="status"></span>
+        </div>
+        <div class="viewer" id="viewer">
+          <div id="playerBox">
+            <video id="video" playsinline preload="auto"></video>
+            <canvas id="overlay" width="1280" height="720"></canvas>
+            <canvas id="stylePreview" width="1280" height="720" aria-label="字幕示例"></canvas>
+          </div>
+        </div>
+        <div id="transport" hidden>
+          <div class="clock">
+            <span id="time">00:00.00</span> / <span id="duration">00:00.00</span>
+          </div>
+          <div class="row playback">
+            <button class="icon" id="previousLine" title="上一句" aria-label="上一句">
+              <i data-icon="prev" aria-hidden="true"></i></button
+            ><button class="icon" id="play" title="播放" aria-label="播放">
+              <i data-icon="play" aria-hidden="true"></i></button
+            ><button class="icon" id="nextLine" title="下一句" aria-label="下一句">
+              <i data-icon="next" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="row view-actions">
+            <select id="rate" aria-label="播放速度">
+              <option value=".5">0.5×</option>
+              <option value=".75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+            <button class="icon" id="mute" title="静音" aria-label="静音">
+              <i data-icon="sound" aria-hidden="true"></i></button
+            ><button class="icon" id="fullscreen" title="全屏预览" aria-label="全屏预览">
+              <i data-icon="expand" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <section id="timelinePanel" hidden>
+          <div class="section-title">
+            <h3>时间轴</h3>
+            <div class="row zoom">
+              <button class="icon" id="zoomOut" title="缩小时间轴" aria-label="缩小时间轴">
+                <i data-icon="minus" aria-hidden="true"></i></button
+              ><input
+                id="zoom"
+                type="range"
+                min="1"
+                max="8"
+                value="1"
+                aria-label="时间轴缩放"
+              /><button class="icon" id="zoomIn" title="放大时间轴" aria-label="放大时间轴">
+                <i data-icon="plus" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="tracks">
+            <div class="track-names">
+              <span><i data-icon="text" aria-hidden="true"></i>歌词</span
+              ><span><i data-icon="wave" aria-hidden="true"></i>音频</span>
+            </div>
+            <div id="trackScroll">
+              <div id="trackContent">
+                <canvas id="wave" tabindex="0" aria-label="点击或拖动定位，方向键微调"></canvas>
+                <div id="playhead"></div>
+              </div>
+            </div>
           </div>
         </section>
-        <div class="stepfooter">
-          <button data-next="2" disabled class="primary">下一步：确认歌词 →</button>
-        </div>
+        <section id="sampler">
+          <h3>试试字幕风格</h3>
+          <div class="gallery"></div>
+        </section>
       </section>
-      <div id="workspace" hidden>
-        <section class="statusbar" aria-label="项目状态">
-          <div class="row">
-            <strong id="projectTitle"></strong><span id="stage" role="status"></span
-            ><span id="saveState" class="muted" role="status"></span>
-          </div>
-          <div id="error" class="error" role="alert" hidden></div>
+      <aside>
+        <div class="statusbar" hidden>
           <details class="activity-log">
-            <summary>处理记录</summary>
+            <summary>
+              <span id="stage" role="status"></span
+              ><span id="saveState" role="status"></span>处理记录
+            </summary>
             <pre id="logs"></pre>
           </details>
-        </section>
-        <section id="step2" class="step-panel" hidden>
-          <div class="stepheading">
-            <h2>确认歌词</h2>
-            <p class="muted">先从检索结果里挑一个与 MV 相同的版本；找不到再导入文件或自己粘贴。</p>
-          </div>
+          <div id="error" role="alert" hidden></div>
+        </div>
+        <section id="step1" class="step-panel setup-panel">
+          <div class="stepheading"><h2>准备素材</h2></div>
           <section class="card">
-            <div class="source-switch" role="group" aria-label="歌词来源">
-              <button type="button" class="source-mode active" data-lyrics="search" aria-pressed="true">
-                候选歌词
-              </button>
-              <button type="button" class="source-mode" data-lyrics="manual" aria-pressed="false">
-                导入或自己粘贴
-              </button>
-              <span id="lyricsHint" class="muted">联网检索后从结果里挑一个最接近的版本</span>
-            </div>
-            <div id="lyricsSearch">
-              <div class="lyric-query">
-                <label>检索歌名<input id="querySong" placeholder="默认用第一步填写的歌名" /></label>
-                <label>歌手<input id="queryArtist" placeholder="选填，能区分原唱与翻唱" /></label>
-                <button id="searchLyrics" class="primary">搜索歌词</button>
-              </div>
-              <p class="source-note muted">
-                改关键词会同步更新项目的歌名与歌手，再重新检索；每个候选都标出来源，点开可以看全文和来源页面。
-              </p>
-              <p id="adoptedLyrics" class="source-meta muted" hidden></p>
-              <div id="candidates"></div>
-            </div>
-            <div id="lyricsManual" hidden>
-              <p class="source-note muted">
-                联网没有合适版本时，导入 TXT/LRC 或直接把歌词贴进来；一句一行，保留重复副歌。
-              </p>
-              <label class="file-picker"
-                >导入文件<input id="lyricsFile" type="file" accept=".txt,.lrc"
-              /></label>
-              <textarea
-                id="lyrics"
-                rows="12"
-                aria-label="歌词正文"
-                placeholder="粘贴歌词，每句一行"
-              ></textarea>
-              <div class="row actions">
-                <button id="useLyrics" class="primary">保存歌词</button
-                ><span id="lyricsSummary" class="muted" role="status"></span>
-              </div>
-            </div>
-          </section>
-          <div class="stepfooter">
-            <button data-next="1">← 上一步</button
-            ><button data-next="3" disabled class="primary">下一步：歌词同步 →</button>
-          </div>
-        </section>
-        <section id="step3" class="step-panel" hidden>
-          <div class="stepheading"><h2>歌词同步</h2></div>
-          <section class="card">
-            <div class="section-title">
-              <p id="alignmentStatus" class="status-copy" role="status"></p>
-              <button data-task="align" class="primary">开始同步</button>
-            </div>
-            <details class="advanced">
-              <summary>处理选项</summary>
-              <div class="formgrid">
-                <label
-                  >演唱开始（秒）<input
-                    id="vocalStart"
-                    type="number"
-                    min="0"
-                    step=".01"
-                    placeholder="自动" /></label
-                ><label
-                  >演唱结束（秒）<input
-                    id="vocalEnd"
-                    type="number"
-                    min="0"
-                    step=".01"
-                    placeholder="自动"
-                /></label>
-              </div>
-              <div class="row actions"><button data-task="complete">重新补齐缺失项</button></div>
-            </details>
-            <details class="advanced">
-              <summary>处理详情</summary>
-              <p id="modelHint" class="muted"></p>
-              <div id="timingEvidence" class="metricgrid"></div>
-              <pre id="diagnostics"></pre>
-              <a id="timelineDownload" target="_blank" rel="noopener">下载时间轴 JSON</a>
-            </details>
-          </section>
-          <section class="editorgrid">
-            <div class="card lines">
-              <div class="section-title">
-                <h3>时间轴</h3>
-                <div class="row">
-                  <button id="undo">撤销</button><button id="addLine">添加行</button>
-                </div>
-              </div>
-              <div id="lineList"></div>
-            </div>
-            <div class="card player">
-              <div id="playerBox">
-                <video id="video" controls preload="metadata"></video
-                ><canvas id="overlay" width="1280" height="720"></canvas>
-              </div>
-              <div class="section-title player-controls">
-                <span id="time">0.00 秒</span
-                ><label class="checklabel"
-                  ><input type="checkbox" id="overlayEnabled" checked />显示歌词</label
-                >
-              </div>
-              <canvas id="wave" width="1200" height="150" title="点击波形跳转"></canvas>
-              <h3 id="unitTitle">选择一句歌词</h3>
-              <div id="units"></div>
-              <details class="advanced">
-                <summary>整体平移</summary>
-                <div class="row actions">
-                  <label
-                    >偏移（秒）<input id="shiftSeconds" type="number" step=".05" value="0" /></label
-                  ><button id="shift">应用偏移</button>
-                </div>
-              </details>
-              <details class="advanced">
-                <summary>重新同步片段</summary>
-                <p class="muted">勾选连续歌词行，再填写对应的视频区间。</p>
-                <div class="formgrid">
-                  <label
-                    >开始（秒）<input
-                      id="segmentStart"
-                      type="number"
-                      step=".01"
-                      min="0"
-                      value="0" /></label
-                  ><label
-                    >结束（秒）<input id="segmentEnd" type="number" step=".01" min="0" value="10"
-                  /></label>
-                </div>
-                <div class="actions"><button id="segment">同步所选片段</button></div>
-              </details>
-            </div>
-          </section>
-          <div class="stepfooter">
-            <button data-next="2">← 上一步</button
-            ><button data-next="4" disabled class="primary">下一步：导出视频 →</button>
-          </div>
-        </section>
-        <section id="step4" class="step-panel" hidden>
-          <div class="stepheading">
-            <h2>导出视频</h2>
-            <p id="renderSnapshot" class="muted"></p>
-          </div>
-          <section class="card">
-            <h3>字幕样式</h3>
-            <div class="formgrid">
-              <label>字体<input id="font" value="Microsoft YaHei" /></label
-              ><label>字号<input id="size" type="number" min="12" max="160" value="48" /></label
-              ><label
-                >字幕位置<input
-                  id="position"
-                  type="range"
-                  min=".1"
-                  max=".95"
-                  step=".01"
-                  value=".86"
-              /></label>
-              <label>文字颜色<input id="base" type="color" value="#ffffff" /></label
-              ><label>演唱高亮<input id="highlight" type="color" value="#ffd53d" /></label
-              ><label
-                >分辨率<select id="resolution" title="自动：保持原片，源片低于 720P 时放大到 720P">
-                  <option value="">自动（不低于 720P）</option>
-                  <option value="1280x720">1280 × 720</option>
-                  <option value="1920x1080">1920 × 1080</option>
-                  <option value="720x1280">720 × 1280</option>
-                </select></label
+            <div class="source-switch" role="group" aria-label="素材来源">
+              <button
+                type="button"
+                class="source-mode active"
+                data-source="video"
+                aria-pressed="true"
               >
+                歌曲视频
+              </button>
+              <button
+                type="button"
+                class="source-mode"
+                data-source="audio_image"
+                aria-pressed="false"
+              >
+                音频 + 背景图
+              </button>
+              <button type="button" class="source-mode" data-source="bilibili" aria-pressed="false">
+                B站视频链接
+              </button>
+              <span id="sourceHint" class="muted">上传一个带画面的视频文件</span>
             </div>
-            <details class="advanced">
-              <summary>更多导出选项</summary>
-              <div class="formgrid">
+            <p id="sourceCurrent" class="source-meta muted" hidden></p>
+            <div id="videoSource">
+              <label class="video-picker"
+                ><strong><i data-icon="upload" aria-hidden="true"></i>选择歌曲视频</strong
+                ><span class="muted">MP4、MKV、MOV、AVI、WebM</span
+                ><input id="videoFile" type="file" accept="video/*,.mkv,.mov,.avi,.webm"
+              /></label>
+              <details class="advanced">
+                <summary>使用本地路径</summary>
+                <label>视频路径<input id="videoPath" placeholder="D:\歌曲\演唱.mp4" /></label>
+              </details>
+            </div>
+            <div id="bilibiliSource" hidden>
+              <label class="video-picker"
+                ><strong>从 B站下载歌曲视频</strong>
+                <span class="muted">粘贴视频链接或 BV号；链接中的分P会一并保留</span>
+                <input
+                  id="bilibiliURL"
+                  type="text"
+                  aria-label="B站视频链接或 BV号"
+                  placeholder="https://www.bilibili.com/video/BV18i421e7cJ/ 或 BV18i421e7cJ"
+                />
+              </label>
+              <p class="source-note muted">
+                下载公开可用的画面与原始音轨，完成素材准备后自动进入确认歌词。下载失败可点击「重新准备」。
+              </p>
+              <p id="downloadStatus" class="source-meta muted" role="status" aria-live="polite"></p>
+            </div>
+            <div id="audioSource" hidden>
+              <label class="video-picker"
+                ><strong>添加歌曲音频</strong><span class="muted">MP3、M4A、WAV、FLAC</span
+                ><input id="audioFile" type="file" accept=".mp3,.m4a,.wav,.flac,.aac,.ogg,audio/*"
+              /></label>
+              <p id="audioSummary" class="source-meta muted" role="status">选择音频后会显示时长</p>
+              <label class="video-picker"
+                ><strong>添加背景图</strong><span class="muted">JPG、PNG、WebP、BMP</span
+                ><input id="backgroundFile" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,image/*"
+              /></label>
+              <div class="background-preview">
+                <img id="backgroundPreview" alt="背景图预览" hidden />
+                <p id="backgroundSummary" class="source-meta muted">
+                  选择一张图后会在这里预览；字幕叠加在画面下方。
+                </p>
+              </div>
+              <div class="formgrid source-options">
                 <label
-                  >唱完保留（秒）<input
-                    id="tail"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step=".1"
-                    value=".5" /></label
-                ><label
-                  >视频质量（CRF）<input
-                    id="crf"
-                    type="number"
-                    min="0"
-                    max="40"
-                    value="20" /></label
-                ><label
-                  >编码速度<select id="preset">
-                    <option value="medium">标准</option>
-                    <option value="fast">快速</option>
-                    <option value="slow">较慢 / 更小</option>
+                  >画布<select id="canvas">
+                    <option value="">跟随图片比例</option>
+                    <option value="1920x1080">1920 × 1080 横屏</option>
+                    <option value="1280x720">1280 × 720 横屏</option>
+                    <option value="1080x1920">1080 × 1920 竖屏</option>
                   </select></label
                 >
               </div>
-            </details>
-            <div class="export-actions">
-              <label class="checklabel"
-                ><input id="offVocal" type="checkbox" />同时导出伴奏版（去人声，字幕与画面一致）</label
-              ><button id="export" class="primary">导出 MP4</button>
+              <p class="source-note muted">
+                音频与背景图会先合成为视频，之后再走完全相同的流程；成片音轨来自这段音频。
+              </p>
             </div>
-            <div id="artifacts"></div>
+            <div class="formgrid song-fields">
+              <label>歌曲名<input id="song" placeholder="输入歌名" /></label>
+              <label>歌手<input id="artist" placeholder="选填" /></label>
+              <label
+                >演唱语言<select id="language">
+                  <option value="auto">自动识别</option>
+                  <option value="zh">中文</option>
+                  <option value="ja">日语</option>
+                  <option value="en">英语</option>
+                </select></label
+              >
+            </div>
+            <div class="row actions">
+              <button id="create" class="primary">准备视频</button
+              ><button id="saveInfo" hidden>保存信息</button
+              ><button data-task="media" id="retryMedia" hidden>重新准备</button
+              ><span id="mediaSummary" class="muted" role="status"></span>
+            </div>
           </section>
-          <div class="stepfooter"><button data-next="3">← 上一步</button></div>
+          <div class="stepfooter">
+            <button data-next="2" disabled class="primary">确认歌词 →</button>
+          </div>
         </section>
-      </div>
+
+        <div id="workspace" hidden>
+          <section id="step2" class="step-panel" hidden>
+            <div class="stepheading">
+              <h2>确认歌词</h2>
+            </div>
+            <section class="card">
+              <div class="source-switch" role="group" aria-label="歌词来源">
+                <button
+                  type="button"
+                  class="source-mode active"
+                  data-lyrics="search"
+                  aria-pressed="true"
+                >
+                  候选歌词
+                </button>
+                <button type="button" class="source-mode" data-lyrics="manual" aria-pressed="false">
+                  导入或自己粘贴
+                </button>
+                <span id="lyricsHint" class="muted">联网检索后从结果里挑一个最接近的版本</span>
+              </div>
+              <div id="lyricsSearch">
+                <div class="lyric-query">
+                  <label
+                    >检索歌名<input id="querySong" placeholder="默认用第一步填写的歌名"
+                  /></label>
+                  <label>歌手<input id="queryArtist" placeholder="选填，能区分原唱与翻唱" /></label>
+                  <button id="searchLyrics" class="primary">搜索歌词</button>
+                </div>
+                <p class="source-note muted">
+                  改关键词会同步更新项目的歌名与歌手，再重新检索；每个候选都标出来源，点开可以看全文和来源页面。
+                </p>
+                <p id="adoptedLyrics" class="source-meta muted" hidden></p>
+                <div id="candidates"></div>
+              </div>
+              <div id="lyricsManual" hidden>
+                <p class="source-note muted">
+                  联网没有合适版本时，导入 TXT/LRC 或直接把歌词贴进来；一句一行，保留重复副歌。
+                </p>
+                <label class="file-picker"
+                  >导入文件<input id="lyricsFile" type="file" accept=".txt,.lrc"
+                /></label>
+                <textarea
+                  id="lyrics"
+                  rows="12"
+                  aria-label="歌词正文"
+                  placeholder="粘贴歌词，每句一行"
+                ></textarea>
+                <div class="row actions">
+                  <button id="useLyrics" class="primary">保存歌词</button
+                  ><span id="lyricsSummary" class="muted" role="status"></span>
+                </div>
+              </div>
+            </section>
+            <div class="stepfooter">
+              <button data-next="1">← 上一步</button
+              ><button data-next="3" disabled class="primary">歌词同步 →</button>
+            </div>
+          </section>
+          <section id="step3" class="step-panel" hidden>
+            <div class="stepheading"><h2>歌词同步</h2></div>
+            <section class="card">
+              <div class="section-title">
+                <p id="alignmentStatus" class="status-copy" role="status"></p>
+                <button data-task="align" class="primary">开始同步</button>
+              </div>
+              <details class="advanced">
+                <summary>处理选项</summary>
+                <div class="formgrid">
+                  <label
+                    >演唱开始（秒）<input
+                      id="vocalStart"
+                      type="number"
+                      min="0"
+                      step=".01"
+                      placeholder="自动" /></label
+                  ><label
+                    >演唱结束（秒）<input
+                      id="vocalEnd"
+                      type="number"
+                      min="0"
+                      step=".01"
+                      placeholder="自动"
+                  /></label>
+                </div>
+                <div class="row actions"><button data-task="complete">重新补齐缺失项</button></div>
+              </details>
+              <details class="advanced">
+                <summary>处理详情</summary>
+                <p id="modelHint" class="muted"></p>
+                <div id="timingEvidence" class="metricgrid"></div>
+                <pre id="diagnostics"></pre>
+                <a id="timelineDownload" target="_blank" rel="noopener">下载时间轴 JSON</a>
+              </details>
+            </section>
+            <section class="editorgrid">
+              <div class="card lines">
+                <div class="section-title">
+                  <h3>时间轴</h3>
+                  <div class="row">
+                    <button id="undo">撤销</button><button id="addLine">添加行</button>
+                  </div>
+                </div>
+                <div id="lineList"></div>
+              </div>
+
+              <div class="unit-editor">
+                <h3 id="unitTitle">选择一句歌词</h3>
+                <label id="lineTranslationField" hidden>
+                  本句译文<input
+                    id="lineTranslation"
+                    type="text"
+                    maxlength="120"
+                    placeholder="可留空。在字幕面板开启显示译文。"
+                  />
+                </label>
+                <div id="units"></div>
+                <details class="advanced">
+                  <summary>整体平移</summary>
+                  <div class="row actions">
+                    <label
+                      >偏移（秒）<input
+                        id="shiftSeconds"
+                        type="number"
+                        step=".05"
+                        value="0" /></label
+                    ><button id="shift">应用偏移</button>
+                  </div>
+                </details>
+                <details class="advanced">
+                  <summary>重新同步片段</summary>
+                  <p class="muted">勾选连续歌词行，再填写对应的视频区间。</p>
+                  <div class="formgrid">
+                    <label
+                      >开始（秒）<input
+                        id="segmentStart"
+                        type="number"
+                        step=".01"
+                        min="0"
+                        value="0" /></label
+                    ><label
+                      >结束（秒）<input id="segmentEnd" type="number" step=".01" min="0" value="10"
+                    /></label>
+                  </div>
+                  <div class="actions"><button id="segment">同步所选片段</button></div>
+                </details>
+              </div>
+            </section>
+            <div class="stepfooter">
+              <button data-next="2">← 上一步</button
+              ><button data-next="4" disabled class="primary">设计字幕 →</button>
+            </div>
+          </section>
+
+          <section id="step4" class="step-panel" hidden>
+            <div class="section-title">
+              <h2>字幕设计</h2>
+              <button id="saveSubtitleStyle">
+                <i data-icon="save" aria-hidden="true"></i>保存样式
+              </button>
+            </div>
+            <div class="tabs" role="group" aria-label="字幕设置">
+              <button data-tab="looks" aria-pressed="true">样式</button>
+              <button data-tab="effects" aria-pressed="false">效果</button>
+              <button data-tab="cues" aria-pressed="false">入唱提示</button>
+            </div>
+            <div id="subtitleStyle">
+              <section id="looks">
+                <h3>风格预设</h3>
+                <div id="stylePreset" class="gallery" role="group" aria-label="字幕风格"></div>
+                <h3>文字排版</h3>
+                <label
+                  >字体<input id="font" list="families" required placeholder="输入本机字体名"
+                /></label>
+                <datalist id="families">
+                  <option value="Ma Shan Zheng">马善政毛笔体</option>
+                  <option value="ZCOOL KuaiLe">站酷快乐体</option>
+                  <option value="Microsoft YaHei">微软雅黑</option>
+                  <option value="SimSun">宋体</option>
+                  <option value="KaiTi">楷体</option>
+                  <option value="DengXian">等线</option>
+                  <option value="SimHei">黑体</option>
+                  <option value="FangSong">仿宋</option>
+                </datalist>
+                <label
+                  >布局<select id="double_layout">
+                    <option value="single">单行聚焦</option>
+                    <option value="center">双行居中</option>
+                    <option value="staggered">双行交错</option>
+                  </select></label
+                >
+                <label
+                  >字号<input
+                    type="range"
+                    id="sizeSlider"
+                    min="12"
+                    max="160"
+                    aria-label="拖动调整字号" /><input
+                    id="size"
+                    type="number"
+                    min="12"
+                    max="160"
+                    aria-label="字号"
+                    required
+                /></label>
+                <label
+                  >字距<input id="spacing" type="range" min="0" max="24" /><output
+                    for="spacing"
+                  ></output
+                ></label>
+                <label
+                  >位置<input id="position" type="range" min=".1" max=".95" step=".01" /><output
+                    for="position"
+                  ></output
+                ></label>
+                <h3>扫字配色</h3>
+                <div class="colors">
+                  <label><input id="base" type="color" />未唱</label
+                  ><label><input id="highlight" type="color" />已唱</label>
+                </div>
+                <label class="checklabel"><input id="bold" type="checkbox" />加粗字形</label>
+                <label class="checklabel"
+                  ><input id="show_translation" type="checkbox" />显示逐句译文</label
+                >
+              </section>
+              <section id="effects" hidden>
+                <h3>字形效果</h3>
+                <label
+                  >质感<select id="subtitle_effect">
+                    <option value="plain">清晰描边</option>
+                    <option value="soft">柔焦投影</option>
+                    <option value="offset">错版套印</option>
+                    <option value="double">双层轮廓</option>
+                    <option value="glow">弥散光晕</option>
+                  </select></label
+                >
+                <label>外层颜色<input id="effect_color" type="color" /></label>
+                <label>描边颜色<input id="outline_color" type="color" /></label>
+                <label
+                  >描边粗细<input id="outline" type="number" min="0" max="10" required
+                /></label>
+                <label>阴影距离<input id="shadow" type="number" min="0" max="10" required /></label>
+                <label
+                  >唱完保留（秒）<input id="tail" type="number" min="0" max="5" step="any" required
+                /></label>
+              </section>
+              <section id="cues" hidden>
+                <h3>开场与间奏</h3>
+                <label class="checklabel"
+                  ><input id="title_card" type="checkbox" />片头显示歌名和歌手</label
+                >
+                <label class="checklabel"
+                  ><input id="count_in" type="checkbox" />入唱前倒计时</label
+                >
+                <label
+                  >倒数样式<select id="count_in_style">
+                    <option value="numbers">数字 3 · 2 · 1</option>
+                    <option value="lights">三点渐灭</option>
+                  </select></label
+                >
+                <label
+                  >间奏提示<input
+                    id="interlude_text"
+                    maxlength="36"
+                    placeholder="例如，吉他间奏 · 准备接唱"
+                /></label>
+                <p id="renderCueSummary" class="muted" hidden></p>
+              </section>
+            </div>
+          </section>
+        </div>
+      </aside>
       <div id="notice" role="status"></div>
     </main>
+    <dialog id="exportDialog" aria-labelledby="exportTitle">
+      <div class="section-title">
+        <h2 id="exportTitle">导出视频</h2>
+        <button class="icon" id="closeExport" title="关闭导出" aria-label="关闭导出">
+          <i data-icon="close" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p id="renderSnapshot" class="muted"></p>
+      <p class="muted">选择分辨率后，预览会同步到输出画幅。</p>
+      <div class="formgrid actions">
+        <label
+          >分辨率<select id="resolution" title="自动：保持原片，源片低于 720P 时放大到 720P">
+            <option value="">自动（不低于 720P）</option>
+            <option value="1280x720">1280 × 720</option>
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="720x1280">720 × 1280</option>
+          </select></label
+        >
+      </div>
+      <details class="advanced">
+        <summary>更多导出选项</summary>
+        <div class="formgrid">
+          <label>视频质量（CRF）<input id="crf" type="number" min="0" max="40" value="20" /></label
+          ><label
+            >编码速度<select id="preset">
+              <option value="medium">标准</option>
+              <option value="fast">快速</option>
+              <option value="slow">较慢 / 更小</option>
+            </select></label
+          >
+        </div>
+      </details>
+      <div class="export-actions">
+        <label class="checklabel"
+          ><input id="offVocal" type="checkbox" />同时导出伴奏版（去人声，字幕与画面一致）</label
+        ><button id="export" class="primary">导出 MP4</button>
+      </div>
+      <div id="artifacts"></div>
+
+      <p id="exportStatus" role="status"></p>
+    </dialog>
     <dialog id="settingsDialog" aria-labelledby="settingsTitle">
       <div class="settings-heading">
         <h2 id="settingsTitle">设置</h2>
@@ -367,9 +585,11 @@
         <h3>映词 · LyriFrame <small>1.5.3</small></h3>
         <p id="health" class="muted">正在检查…</p>
         <p class="muted">项目与成片保存在本机 ktv_projects 文件夹。</p>
-        <p class="muted">关闭浏览器不会停止后台处理。退出程序请双击 stop.cmd，未完成的任务会中断。</p>
+        <p class="muted">
+          关闭浏览器不会停止后台处理。退出程序请双击 stop.cmd，未完成的任务会中断。
+        </p>
       </section>
     </dialog>
-    <script type="module" src="/app.js?v=release-1.5.3"></script>
+    <script type="module" src="/app.js?v=studio"></script>
   </body>
 </html>

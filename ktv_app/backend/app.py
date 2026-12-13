@@ -397,7 +397,7 @@ def create_app(settings=None):
             store.update(
                 pid,
                 style=body.model_copy(
-                    update={"mode": "double", "lead": 0, "auto_complete": True}
+                    update={"lead": 0, "auto_complete": True}
                 ).model_dump(),
             )
         return store.get(pid)

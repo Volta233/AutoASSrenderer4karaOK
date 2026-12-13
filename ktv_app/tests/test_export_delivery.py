@@ -54,7 +54,7 @@ def export_once(
     )
     store.preferences.save(download_dir=str(download_dir) if download_dir else "")
 
-    def write_bundle(timeline, style, bundle):
+    def write_bundle(timeline, style, bundle, width, height, *, cues=()):
         bundle.mkdir(parents=True, exist_ok=True)
         write_json(
             bundle / "export_report.json",

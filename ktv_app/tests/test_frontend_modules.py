@@ -13,7 +13,13 @@ from ktv_app.backend.app import create_app
 from ktv_app import __version__
 from ktv_app.config import Settings
 from ktv_app.lyrics import preprocess
-from ktv_app.subtitles import display_windows
+from ktv_app.subtitles import (
+    display_windows,
+    karaoke,
+    lyric_fit_scale,
+    subtitle_canvas,
+    subtitle_placement,
+)
 from ktv_app.timeline import Timeline, Style, Unit, quality
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
@@ -265,9 +271,22 @@ assert.deepEqual(unit.phones, []);
 assert.deepEqual(unit.readings, []);
 assert.equal(changes, 1);
 assert.equal(refreshes, 1);
+const updatedLine = { ...line, translation: '原译文' };
+state.timeline = { ...state.timeline, lines: [updatedLine] };
+editor.renderUnits();
+const translation = elements.get('lineTranslation');
+assert.equal(translation.value, '原译文');
+translation.value = '新译文';
+translation.oninput({ isComposing: true });
+assert.equal(updatedLine.translation, '原译文');
+translation.oninput({ isComposing: false });
+assert.equal(updatedLine.translation, '新译文');
+assert.equal(changes, 2);
+assert.equal(refreshes, 1);
 state = {...state, selected:null};
 editor.renderUnits();
 assert.equal(elements.get('units').children.length, 0);
+assert.equal(elements.get('lineTranslationField').hidden, true);
 """.replace("MODULE_URL", json.dumps(module))
     result = subprocess.run(
         [node, "--input-type=module", "-e", script],
@@ -278,8 +297,17 @@ assert.equal(elements.get('units').children.length, 0);
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("mode", ["single", "double"])
-def test_preview_windows_match_export_after_module_extraction(mode):
+@pytest.mark.parametrize(
+    "mode,layout,translated,size,position,output",
+    [
+        ("single", "center", False, 48, 0.86, (1280, 720)),
+        ("double", "center", False, 160, 0.1, (2560, 1080)),
+        ("double", "staggered", True, 160, 0.1, (720, 1280)),
+    ],
+)
+def test_preview_windows_and_placement_match_export(
+    mode, layout, translated, size, position, output
+):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node is optional locally; CI installs it for frontend checks")
@@ -299,19 +327,59 @@ def test_preview_windows_match_export_after_module_extraction(mode):
     lines[2].units[0].timing_source = "estimated"
     lines[4].display_kind = "review"
     timeline = quality(Timeline(duration=30, lines=lines))
-    style = Style(mode=mode, lead=1, tail=0.5, auto_complete=True)
+    style = Style(
+        mode=mode,
+        double_layout=layout,
+        show_translation=translated,
+        lead=1,
+        size=size,
+        position=position,
+    )
+    clipped = preprocess("𠮷，月 亮！", "zh")[0]
+    for i, (first, last, start, end) in enumerate(
+        [(0, 1, 2.25, 3), (2, 3, None, None), (4, 5, 2.75, 4.5)]
+    ):
+        clipped.units.append(
+            Unit(
+                id=f"clipped-{i}",
+                text=clipped.text[first:last],
+                source_start=first,
+                source_end=last,
+                start=start,
+                end=end,
+            )
+        )
+    long_text = "𠮷月亮" * 18
     module = (FRONTEND / "display-timing.js").as_uri()
+    placement_module = (FRONTEND / "subtitle-style.js").as_uri()
     script = f"""
-import {{ overlayWindows }} from {json.dumps(module)};
+import {{ karaokeSpans, overlayWindows }} from {json.dumps(module)};
+import {{ automaticPreviewSize, lyricFitScale, subtitleCanvas, subtitlePlacement }} from {json.dumps(placement_module)};
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const {{timeline, style}} = JSON.parse(input);
-console.log(JSON.stringify(Object.fromEntries(overlayWindows(timeline, style))));
+const {{timeline, style, clipped, longText, output}} = JSON.parse(input);
+const canvas = subtitleCanvas(...output);
+const windows = overlayWindows(timeline, style);
+for (const window of windows.values())
+  window.placement = subtitlePlacement(style, window.slot, canvas.width, canvas.height);
+console.log(JSON.stringify({{
+  canvas, automaticPortrait: automaticPreviewSize(480, 854),
+  windows: Object.fromEntries(windows),
+  spans: karaokeSpans(clipped, {{start: 2, end: 4.25}}, style),
+  scale: lyricFitScale(longText, style.size),
+  tracked: lyricFitScale(longText, style.size, 12),
+}}));
 """
     result = subprocess.run(
         [node, "--input-type=module", "-e", script],
         input=json.dumps(
-            dict(timeline=timeline.model_dump(), style=style.model_dump())
+            dict(
+                timeline=timeline.model_dump(),
+                style=style.model_dump(),
+                clipped=clipped.model_dump(),
+                longText=long_text,
+                output=output,
+            )
         ),
         capture_output=True,
         text=True,
@@ -319,10 +387,33 @@ console.log(JSON.stringify(Object.fromEntries(overlayWindows(timeline, style))))
         timeout=15,
     )
     assert result.returncode == 0, result.stderr
-    preview = json.loads(result.stdout)
+    result = json.loads(result.stdout)
+    width, height = subtitle_canvas(*output)
+    assert result["canvas"] == dict(width=width, height=height)
+    assert result["automaticPortrait"] == [720, 1280]
+    preview = result["windows"]
     exported = display_windows(timeline, style)
     assert preview.keys() == exported.keys()
     for line_id, window in preview.items():
         assert window["slot"] == exported[line_id]["slot"]
         assert window["start"] == pytest.approx(exported[line_id]["start"])
         assert window["end"] == pytest.approx(exported[line_id]["end"])
+        x, y, anchor, translation_y = subtitle_placement(
+            style, window["slot"], width, height
+        )
+        assert window["placement"] == dict(
+            x=x, y=y, anchor=anchor, translationY=translation_y
+        )
+        assert y >= size
+    assert result["scale"] == lyric_fit_scale(long_text, style.size) < 100
+    assert result["tracked"] == lyric_fit_scale(long_text, style.size, 12)
+    assert result["spans"] == [
+        {"from": "", "to": "𠮷", "start": 225, "end": 300},
+        {"from": "𠮷，月", "to": "𠮷，月 亮", "start": 300, "end": 425},
+        {"from": "𠮷，月 亮", "to": "𠮷，月 亮！", "start": 425, "end": 425},
+    ]
+    assert re.findall(r"\\kf(\d+)", karaoke(clipped, 2, style, 4.25)) == [
+        "75",
+        "125",
+        "0",
+    ]
