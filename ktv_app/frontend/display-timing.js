@@ -115,9 +115,10 @@ export function karaokeSpans(line, window, style) {
   return spans;
 }
 
-export function buildOverlayPlan(timeline, style) {
+export function buildOverlayPlan(timeline, style, ruby = {}) {
   const windows = overlayWindows(timeline, style);
   const centisecond = (time) => roundToEven(time * 100) / 100;
+  const annotations = style.ruby_mode && style.ruby_mode !== 'none' ? ruby || {} : {};
   return timeline.lines.flatMap((line) => {
     const window = windows.get(line.id);
     if (!window) return [];
@@ -130,6 +131,7 @@ export function buildOverlayPlan(timeline, style) {
       text: review ? `未定位 · ${line.text}` : line.text,
       translation: review ? '' : line.translation,
       spans: review ? [] : karaokeSpans(line, window, style),
+      ruby: review ? [] : annotations[line.id] || [],
     }];
   });
 }

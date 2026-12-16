@@ -659,13 +659,17 @@ input[type='range'] {
   width: calc(73% - 70px);
 }
 #subtitleStyle output,
-#size {
+#size,
+#ruby_size {
   width: 58px;
   padding: 5px;
   background: var(--field);
   border-radius: 6px;
   text-align: center;
   color: #f2f0fa;
+}
+#subtitleStyle [disabled] {
+  opacity: 0.45;
 }
 input[type='color'] {
   display: block;

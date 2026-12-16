@@ -27,7 +27,7 @@ export function subtitlePlacement(style, slot, width = 1280, height = 720) {
   const x = staggered ? (slot === 0 ? 64 : width - 64) : center;
   const anchor = staggered ? (slot === 0 ? 1 : 3) : 2;
   let bottom = height * style.position;
-  let step = double ? style.size * 1.4 : 0;
+  let step = double ? doubleLineStep(style) : 0;
   let offset = 0;
   if (style.show_translation) {
     offset = translationSize(style) + Math.max(6, style.size * 0.13);
@@ -138,6 +138,53 @@ export function paintSubtitle(ctx, text, x, y, style) {
   ctx.shadowColor = 'transparent';
 }
 
+export function rubyFontSize(style) {
+  return Math.max(8, style.ruby_size ?? 24);
+}
+
+export function doubleLineStep(style) {
+  const base = style.size * 1.4;
+  if (!style.ruby_mode || style.ruby_mode === 'none') return base;
+  return Math.max(
+    base,
+    style.size + rubyFontSize(style) + Math.max(2, style.size * 0.06) + style.size * 0.15,
+  );
+}
+
+export function paintRuby(ctx, text, ruby, x, y, style) {
+  if (!ruby?.length) return;
+  const chars = [...text];
+  const positions = [];
+  for (const segment of ruby) {
+    if (!segment?.reading) continue;
+    const { start, end } = segment;
+    if (start < 0 || end > chars.length || end <= start) continue;
+    const surface = chars.slice(start, end).join('');
+    if (segment.text && segment.text !== surface) continue;
+    const left = ctx.measureText(chars.slice(0, start).join('')).width;
+    const right = ctx.measureText(chars.slice(0, end).join('')).width;
+    positions.push({ reading: segment.reading, center: x + (left + right) / 2 });
+  }
+  if (!positions.length) return;
+  const rubyStyle = {
+    ...style,
+    size: rubyFontSize(style),
+    spacing: 0,
+    bold: false,
+    outline: Math.min(2, style.outline),
+    shadow: 0,
+    subtitle_effect: 'plain',
+  };
+  const rubyY = y - style.size - Math.max(2, style.size * 0.06);
+  ctx.save();
+  setSubtitleFont(ctx, rubyStyle);
+  for (const item of positions) {
+    const width = ctx.measureText(item.reading).width;
+    paintSubtitle(ctx, item.reading, item.center - width / 2, rubyY, rubyStyle);
+  }
+  ctx.restore();
+}
+
 export function paintOverlayLine(ctx, line, style, now) {
   const placement = subtitlePlacement(style, line.slot, ctx.canvas.width, ctx.canvas.height);
   const { anchor } = placement;
@@ -149,6 +196,9 @@ export function paintOverlayLine(ctx, line, style, now) {
   ctx.scale(scale, scale);
   const x = subtitleLeft(ctx, line.text, { x: 0, anchor });
   paintSubtitle(ctx, line.text, x, y, lyricStyle);
+  if (line.slot !== 'review' && line.ruby?.length) {
+    paintRuby(ctx, line.text, line.ruby, x, y, lyricStyle);
+  }
   const time = now * 100;
   ctx.beginPath();
   for (const { from, to, start, end } of line.spans) {
@@ -188,22 +238,61 @@ export function paintPresetSwatch(ctx, text, style) {
   paintSampleLyric(ctx, text, (width - bounds.width) / 2, baseline, sample);
 }
 
+const sampleRuby = {
+  kana: {
+    first: [
+      { start: 0, end: 1, text: '君', reading: 'きみ' },
+      { start: 2, end: 4, text: '名前', reading: 'なまえ' },
+      { start: 5, end: 6, text: '呼', reading: 'よ' },
+    ],
+    second: [
+      { start: 0, end: 1, text: '風', reading: 'かぜ' },
+      { start: 2, end: 3, text: '吹', reading: 'ふ' },
+    ],
+  },
+  romaji: {
+    first: [
+      { start: 0, end: 1, text: '君', reading: 'kimi' },
+      { start: 2, end: 4, text: '名前', reading: 'namae' },
+      { start: 5, end: 6, text: '呼', reading: 'yo' },
+    ],
+    second: [
+      { start: 0, end: 1, text: '風', reading: 'kaze' },
+      { start: 2, end: 3, text: '吹', reading: 'fu' },
+    ],
+  },
+};
+
 export function paintStyleSample(ctx, style) {
   ctx.clearRect(0, 0, 1280, 720);
   setSubtitleFont(ctx, style);
-  const text = '海风吹过了整个夏天';
+  const annotations = sampleRuby[style.ruby_mode] || null;
+  const japanese = !!annotations;
+  const text = japanese ? '君の名前を呼ぶ' : '海风吹过了整个夏天';
   paintOverlayLine(
     ctx,
     {
       text,
       slot: 0,
       spans: [{ from: '', to: text, start: 0, end: 100 }],
+      ruby: annotations ? annotations.first : [],
     },
     style,
     0.54,
   );
   if (style.mode === 'double') {
-    paintOverlayLine(ctx, { text: '把思念留在海岸线', slot: 1, spans: [] }, style, 0);
+    const second = japanese ? '風が吹いている' : '把思念留在海岸线';
+    paintOverlayLine(
+      ctx,
+      {
+        text: second,
+        slot: 1,
+        spans: [],
+        ruby: annotations ? annotations.second : [],
+      },
+      style,
+      0,
+    );
   }
 }
 

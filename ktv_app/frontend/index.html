@@ -463,6 +463,27 @@
                   ><label><input id="highlight" type="color" />已唱</label>
                 </div>
                 <label class="checklabel"><input id="bold" type="checkbox" />加粗字形</label>
+                <label
+                  >日语注音<select id="ruby_mode">
+                    <option value="none">不标注</option>
+                    <option value="kana">平假名（振假名）</option>
+                    <option value="romaji">罗马音</option>
+                  </select></label
+                >
+                <label
+                  >注音字号<input
+                    type="range"
+                    id="rubySizeSlider"
+                    min="8"
+                    max="96"
+                    aria-label="拖动调整注音字号" /><input
+                    id="ruby_size"
+                    type="number"
+                    min="8"
+                    max="96"
+                    aria-label="注音字号"
+                    required
+                /></label>
                 <label class="checklabel"
                   ><input id="show_translation" type="checkbox" />显示逐句译文</label
                 >

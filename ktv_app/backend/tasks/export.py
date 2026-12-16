@@ -3,6 +3,7 @@
 import shutil
 import uuid
 from pathlib import Path
+from ...ruby import collect_ruby
 from ...rendering import (
     MIN_SHORT_EDGE,
     RenderOptions,
@@ -96,12 +97,23 @@ def export(context: TaskContext) -> None:
                 f"{canvas[0]}×{canvas[1]} 输出，避免投稿被识别成低清晰度",
             )
     bundle = folder / "renders" / f"r{timeline.revision}_{uuid.uuid4().hex[:8]}"
+    style = Style.model_validate(p["style"])
+    rubies = (
+        collect_ruby(
+            timeline.lines, projects.settings, folder, style.ruby_mode
+        )
+        if style.ruby_mode != "none"
+        else {}
+    )
+    bundle_options = {"cues": p.get("render_cues", ())}
+    if rubies:
+        bundle_options["ruby"] = rubies
     write_bundle(
         timeline,
-        Style.model_validate(p["style"]),
+        style,
         bundle,
         *render_size(info, options),
-        cues=p.get("render_cues", ()),
+        **bundle_options,
     )
     export_report = read_json(bundle / "export_report.json")
     for name in (

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .timeline import Timeline, Style
 from .completion import remove_estimates
+from .ruby import double_line_step, ruby_baseline, ruby_font_size, ruby_layout
 
 
 def clock(seconds, lrc=False):
@@ -226,7 +227,7 @@ def subtitle_placement(style, slot, width=1280, height=720):
         x, anchor = (64, 1) if slot == 0 else (width - 64, 3)
 
     bottom = height * style.position
-    step = style.size * 1.4 if double else 0
+    step = double_line_step(style) if double else 0
     offset = 0
     if style.show_translation:
         offset = translation_size(style) + max(6, style.size * 0.13)
@@ -279,7 +280,14 @@ def include_typeface(folder, font):
 
 
 def write_bundle(
-    timeline: Timeline, style: Style, folder, width=1280, height=720, *, cues=()
+    timeline: Timeline,
+    style: Style,
+    folder,
+    width=1280,
+    height=720,
+    *,
+    cues=(),
+    ruby=None,
 ):
     # Step 4 never creates or changes timestamps. Keep the saved revision in the bundle.
     source_timeline = timeline
@@ -305,6 +313,8 @@ Style: KTV,{font},{style.size},{ass_color(style.highlight)},{ass_color(style.bas
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events, translations, lrc, unmatched, warnings = [], [], [], [], []
+    ruby = ruby or {}
+    ruby_events = []
     effects = []
     has_effect = style.subtitle_effect != "plain"
     windows = display_windows(timeline, style)
@@ -363,6 +373,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         decorated = has_effect and not review
         event = f"Dialogue: {int(decorated)},{interval}"
         events.append(event + "{" + placement + "}" + content)
+        if style.ruby_mode != "none" and not review and ruby.get(line.id):
+            ruby_size = ruby_font_size(style)
+            ruby_y = round(ruby_baseline(style, y, scale))
+            for center_x, reading in ruby_layout(
+                line.text, ruby[line.id], style, x, anchor, width, scale
+            ):
+                tags = (
+                    rf"\an2\pos({round(center_x)},{ruby_y})\fs{ruby_size}\b0"
+                    rf"\bord{max(1, min(2, style.outline))}\shad0"
+                    rf"\1c{ass_color(style.base)}\3c{ass_color(style.outline_color)}"
+                )
+                if scale < 100:
+                    tags += rf"\fscx{scale}\fscy{scale}"
+                ruby_events.append(f"Dialogue: 3,{interval}" + "{" + tags + "}" + escape(reading))
         if decorated:
             # Keep the backing layer static. Only the crisp lyrics above it sweep.
             backing = placement
@@ -399,7 +423,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for event in cue_dialogues(cue, style, 1 + int(has_effect), width, height)
     ]
     (folder / "lyrics.ass").write_text(
-        header + "\n".join(effects + events + translations + cue_events) + "\n",
+        header
+        + "\n".join(effects + events + translations + ruby_events + cue_events)
+        + "\n",
         encoding="utf-8-sig",
     )
     (folder / "lyrics.lrc").write_text("\n".join(lrc) + "\n", encoding="utf-8")

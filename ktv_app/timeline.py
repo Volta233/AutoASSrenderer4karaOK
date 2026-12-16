@@ -92,9 +92,22 @@ class Timeline(BaseModel):
 
 class Style(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_romaji(cls, data):
+        if isinstance(data, dict) and "show_romaji" in data:
+            data = dict(data)
+            legacy = data.pop("show_romaji")
+            if legacy and data.get("ruby_mode", "none") == "none":
+                data["ruby_mode"] = "romaji"
+        return data
+
     mode: Literal["single", "double"] = "double"
     double_layout: Literal["center", "staggered"] = "center"
     show_translation: bool = False
+    ruby_mode: Literal["none", "kana", "romaji"] = "none"
+    ruby_size: int = Field(default=24, ge=8, le=96)
     auto_complete: bool = True
     font: str = "Microsoft YaHei"
     size: int = Field(default=48, ge=12, le=160)

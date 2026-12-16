@@ -376,6 +376,10 @@ def create_app(settings=None):
     def edit(pid: str, body: Edit):
         return store.save_timeline(pid, body.timeline, body.revision)
 
+    @app.post("/api/projects/{pid}/ruby")
+    def ruby(pid: str, mode: str = "kana"):
+        return {"ruby": store.ruby(pid, mode), "mode": mode}
+
     @app.post("/api/projects/{pid}/undo")
     def undo(pid: str):
         return store.undo(pid)

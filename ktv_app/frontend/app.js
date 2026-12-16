@@ -47,6 +47,9 @@ const REQUIRED_NODES = [
   'effect_color',
   'count_in_style',
   'interlude_text',
+  'ruby_mode',
+  'ruby_size',
+  'rubySizeSlider',
 ];
 const missingNodes = REQUIRED_NODES.filter((id) => !$(id));
 if (missingNodes.length) {
@@ -93,8 +96,17 @@ const subtitleTextFields = [
   'effect_color',
   'count_in_style',
   'interlude_text',
+  'ruby_mode',
 ];
-const subtitleNumberFields = ['size', 'position', 'outline', 'shadow', 'tail', 'spacing'];
+const subtitleNumberFields = [
+  'size',
+  'position',
+  'outline',
+  'shadow',
+  'tail',
+  'spacing',
+  'ruby_size',
+];
 const subtitleCheckFields = ['bold', 'count_in', 'title_card', 'show_translation'];
 const drawWave = initStudio(() => ({ project, timeline, peaks }), updatePreviewCanvas);
 const stages = {
@@ -272,9 +284,30 @@ async function listProjects() {
   if (project) $('projectList').value = project.id;
 }
 
+function adoptRuby(previous, next) {
+  if (next.ruby && Object.keys(next.ruby).length) {
+    next.rubyMode = next.style?.ruby_mode || null;
+  } else if (previous?.ruby && previous.rubyMode) {
+    next.ruby = previous.ruby;
+    next.rubyMode = previous.rubyMode;
+  } else {
+    next.ruby = next.ruby || {};
+    next.rubyMode = null;
+  }
+  return next;
+}
+
+function rubyFor(style) {
+  if (!project || style.ruby_mode === 'none' || project.rubyMode !== style.ruby_mode) return {};
+  return project.ruby || {};
+}
+
 function applyProject(p, refresh = true) {
   const busyChanged = project?.busy !== p.busy;
+  const previousRuby = project ? { ruby: project.ruby, rubyMode: project.rubyMode } : null;
   project = p;
+  adoptRuby(previousRuby, project);
+  overlayPlan = null;
   const cues = p.render_cues || [];
   const cueSnapshot = JSON.stringify(cues);
   if (cueSnapshot !== renderCueSnapshot) {
@@ -466,6 +499,7 @@ async function loadProject(pid) {
   for (const key of [...subtitleTextFields, ...subtitleNumberFields])
     $(key).value = project.style[key];
   for (const key of subtitleCheckFields) $(key).checked = project.style[key];
+  $('rubySizeSlider').value = project.style.ruby_size;
   if (project.style.mode === 'single') $('double_layout').value = 'single';
   savedStyleSnapshot = JSON.stringify(styleValues());
   overlayPlan = null;
@@ -517,6 +551,7 @@ async function flush() {
         revision: project.revision,
         timeline: snapshot,
       });
+      adoptRuby(project, p);
       project = p;
       if (!dirty) {
         // The edit API keeps row order. Keep the objects referenced by the open editor.
@@ -583,6 +618,9 @@ async function saveStyle() {
     const updated = await api(`/projects/${pid}/style`, 'PUT', style);
     if (project?.id === pid) {
       project.style = updated.style;
+      project.ruby = updated.ruby || {};
+      project.rubyMode = updated.style.ruby_mode || 'none';
+      overlayPlan = null;
       savedStyleSnapshot = JSON.stringify(style);
     }
   })();
@@ -597,6 +635,26 @@ $('saveSubtitleStyle').onclick = handler(async () => {
   notify('字幕样式已保存');
 });
 $('subtitleStyle').addEventListener('input', drawStylePreview);
+$('rubySizeSlider').addEventListener('input', () => {
+  $('ruby_size').value = $('rubySizeSlider').value;
+});
+$('ruby_mode').addEventListener(
+  'change',
+  handler(async () => {
+    overlayPlan = null;
+    const mode = $('ruby_mode').value;
+    if (!project || mode === 'none') return;
+    const pid = project.id;
+    const result = await api(`/projects/${pid}/ruby?mode=${encodeURIComponent(mode)}`, 'POST', {});
+    if (project?.id !== pid || $('ruby_mode').value !== mode) return;
+    if (result?.ruby) {
+      project.ruby = result.ruby;
+      project.rubyMode = mode;
+      overlayPlan = null;
+      drawStylePreview();
+    }
+  }),
+);
 const presets = await fetch('/presets.json').then((response) => response.json());
 let sampleName = Object.keys(presets)[0];
 
@@ -708,6 +766,10 @@ function drawStylePreview() {
   overlayPlan = null;
   const style = styleValues();
   $('sizeSlider').value = style.size;
+  $('rubySizeSlider').value = style.ruby_size;
+  const rubyOff = style.ruby_mode === 'none';
+  $('ruby_size').disabled = rubyOff;
+  $('rubySizeSlider').disabled = rubyOff;
   document.querySelector('output[for="spacing"]').value = style.spacing;
   document.querySelector('output[for="position"]').value = Math.round(style.position * 100) + '%';
   $('effect_color').disabled = style.subtitle_effect === 'plain';
@@ -753,7 +815,7 @@ function drawOverlay() {
   if (overlayPlan && now === lastOverlayTime && cues === lastOverlayCues) return;
   if (!overlayPlan) {
     const style = styleValues();
-    overlayPlan = { style, lines: buildOverlayPlan(timeline, style) };
+    overlayPlan = { style, lines: buildOverlayPlan(timeline, style, rubyFor(style)) };
   }
   lastOverlayTime = now;
   lastOverlayCues = cues;

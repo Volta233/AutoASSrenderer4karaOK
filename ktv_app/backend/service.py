@@ -9,6 +9,7 @@ from hashlib import sha256
 
 from ..lyrics import candidate_evidence
 from ..render_cues import render_cues
+from ..ruby import collect_ruby
 from ..text_normalization import clean_lyric_text
 from ..timeline import Style
 from ..workflow import AlignmentOptions, steps
@@ -77,7 +78,10 @@ class Projects:
         with self.lock:
             folder = self.folder(pid)
             p = read_json(folder / "project.json")
-            p["style"] = {**Style().model_dump(), **p["style"]}
+            stored = dict(p.get("style") or {})
+            if stored.pop("show_romaji", False) and not stored.get("ruby_mode"):
+                stored["ruby_mode"] = "romaji"
+            p["style"] = {**Style().model_dump(), **stored}
             for name in PROJECT_DETAILS:
                 path = folder / (name + ".json")
                 if path.exists():
@@ -108,8 +112,30 @@ class Projects:
                 line.pop("hint", None)
             if p.get("timeline"):
                 p["render_cues"] = render_cues(p["timeline"], p["song"], p["artist"])
+            ruby_mode = p["style"].get("ruby_mode", "none")
+            p["ruby"] = (
+                collect_ruby(
+                    p["timeline"]["lines"], self.settings, folder, ruby_mode
+                )
+                if p.get("timeline") and ruby_mode != "none"
+                else {}
+            )
             p["workflow"] = steps(p, bool(p["lyrics"]))
             return p
+
+    def ruby(self, pid, mode="kana"):
+        """Compute or read cached kana/romaji annotations for a project."""
+        if mode not in ("kana", "romaji"):
+            return {}
+        with self.lock:
+            folder = self.folder(pid)
+            path = folder / "timeline.json"
+            if path.exists():
+                lines = read_json(path).get("lines", [])
+            else:
+                lines_path = folder / "lines.json"
+                lines = read_json(lines_path) if lines_path.exists() else []
+        return collect_ruby(lines, self.settings, folder, mode)
 
     def idle(self, pid):
         p = self.get(pid)
