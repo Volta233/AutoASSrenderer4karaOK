@@ -1,4 +1,5 @@
 import { roundToEven } from './display-timing.js';
+import { lineStyle } from './singers.js';
 
 export function automaticPreviewSize(width, height) {
   const short = Math.min(width, height);
@@ -186,11 +187,12 @@ export function paintRuby(ctx, text, ruby, x, y, style) {
 }
 
 export function paintOverlayLine(ctx, line, style, now) {
-  const placement = subtitlePlacement(style, line.slot, ctx.canvas.width, ctx.canvas.height);
+  const sung = lineStyle(style, line.singer);
+  const placement = subtitlePlacement(sung, line.slot, ctx.canvas.width, ctx.canvas.height);
   const { anchor } = placement;
-  const y = -(style.size * (1 - (emToWinHeight[style.font] ?? 1))) / 2;
-  const scale = lyricFitScale(line.text, style.size, style.spacing) / 100;
-  const lyricStyle = line.slot === 'review' ? { ...style, subtitle_effect: 'plain' } : style;
+  const y = -(sung.size * (1 - (emToWinHeight[sung.font] ?? 1))) / 2;
+  const scale = lyricFitScale(line.text, sung.size, sung.spacing) / 100;
+  const lyricStyle = line.slot === 'review' ? { ...sung, subtitle_effect: 'plain' } : sung;
   ctx.save();
   ctx.translate(placement.x, placement.y);
   ctx.scale(scale, scale);
@@ -206,15 +208,15 @@ export function paintOverlayLine(ctx, line, style, now) {
     const left = ctx.measureText(from).width;
     const width = ctx.measureText(to).width - left;
     const progress = time >= end ? 1 : (time - start) / (end - start);
-    ctx.rect(x + left, y - style.size * 1.4, width * progress, style.size * 1.6);
+    ctx.rect(x + left, y - sung.size * 1.4, width * progress, sung.size * 1.6);
   }
   if (line.spans.length) {
     ctx.clip();
-    ctx.fillStyle = style.highlight;
+    ctx.fillStyle = sung.highlight;
     ctx.fillText(line.text, x, y);
   }
   ctx.restore();
-  paintTranslation(ctx, line.translation, placement, style);
+  paintTranslation(ctx, line.translation, placement, sung);
 }
 
 function paintSampleLyric(ctx, text, x, y, style) {
@@ -268,12 +270,14 @@ export function paintStyleSample(ctx, style) {
   setSubtitleFont(ctx, style);
   const annotations = sampleRuby[style.ruby_mode] || null;
   const japanese = !!annotations;
+  const singers = Array.isArray(style.singers) && style.singers.length > 1 ? style.singers : [];
   const text = japanese ? '君の名前を呼ぶ' : '海风吹过了整个夏天';
   paintOverlayLine(
     ctx,
     {
       text,
       slot: 0,
+      singer: singers[0]?.name || '',
       spans: [{ from: '', to: text, start: 0, end: 100 }],
       ruby: annotations ? annotations.first : [],
     },
@@ -287,6 +291,7 @@ export function paintStyleSample(ctx, style) {
       {
         text: second,
         slot: 1,
+        singer: singers[1]?.name || '',
         spans: [],
         ruby: annotations ? annotations.second : [],
       },

@@ -9,6 +9,7 @@ import httpx
 from .timeline import Line, canonical
 from .web_search import search_web
 from .text_normalization import (
+    clean_lyric_entries,
     clean_lyric_text,
     normalize_lyrics,
 )
@@ -39,9 +40,10 @@ def contextual_languages(texts):
     return languages
 
 
-def preprocess(text, language="auto"):
+def preprocess(text, language="auto", singers=None):
     lines = []
-    for index, display in enumerate(clean_lyric_text(text).split("\n")):
+    for index, entry in enumerate(clean_lyric_entries(text, singers)):
+        display = entry["text"]
         normalized, normalization_changes = normalize_lyrics(display)
         if not canonical(normalized):
             continue
@@ -49,6 +51,7 @@ def preprocess(text, language="auto"):
             Line(
                 id=uuid.uuid4().hex[:12],
                 text=display,
+                singer=entry["singer"],
                 normalized=normalized,
                 language=language_of(display) if language == "auto" else language,
                 source_line=index,

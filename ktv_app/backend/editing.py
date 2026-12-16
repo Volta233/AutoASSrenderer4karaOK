@@ -4,6 +4,7 @@ import shutil
 from typing import TYPE_CHECKING
 
 from ..lyrics import preprocess
+from ..singers import singer_key, split_singers
 from ..text_normalization import clean_lyric_text, normalize_lyrics
 from ..timeline import Timeline, quality
 from .storage import read_json, write_json
@@ -34,7 +35,15 @@ class ProjectEditor:
                     k: v for k, v in chosen.items() if k not in ("text", "synced")
                 }
             text = clean_lyric_text(text or "")
-            lines = preprocess(text, p["language"])
+            names = split_singers(p.get("artist", ""))
+            lines = preprocess(text, p["language"], names)
+            previous = {}
+            for old_line in p.get("lyrics", []):
+                if old_line.get("singer"):
+                    previous.setdefault(old_line["text"], []).append(old_line["singer"])
+            for line in lines:
+                if not line.singer and previous.get(line.text):
+                    line.singer = previous[line.text].pop(0)
             (folder / "lyrics.original.txt").write_text(text, encoding="utf-8")
             (folder / "lyrics.txt").write_text(
                 "\n".join(l.text for l in lines), encoding="utf-8"
@@ -59,10 +68,15 @@ class ProjectEditor:
                 raise ValueError("时间轴已更新，请刷新后再保存")
             folder = self.projects.folder(pid)
             timeline = quality(Timeline.model_validate(timeline.model_dump()))
+            names = {
+                singer_key(name): name for name in split_singers(p.get("artist", ""))
+            }
             for line in timeline.lines:
                 line.normalized, line.normalization_changes = normalize_lyrics(
                     line.text
                 )
+                if line.singer:
+                    line.singer = names.get(singer_key(line.singer), line.singer)
             if p.get("timeline"):
                 old = {u["id"]: u for l in p["timeline"]["lines"] for u in l["units"]}
                 for line in timeline.lines:

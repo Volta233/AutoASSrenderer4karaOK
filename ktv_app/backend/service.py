@@ -10,6 +10,7 @@ from hashlib import sha256
 from ..lyrics import candidate_evidence
 from ..render_cues import render_cues
 from ..ruby import collect_ruby
+from ..singers import normalize_style_singers, split_singers
 from ..text_normalization import clean_lyric_text
 from ..timeline import Style
 from ..workflow import AlignmentOptions, steps
@@ -81,7 +82,13 @@ class Projects:
             stored = dict(p.get("style") or {})
             if stored.pop("show_romaji", False) and not stored.get("ruby_mode"):
                 stored["ruby_mode"] = "romaji"
-            p["style"] = {**Style().model_dump(), **stored}
+            merged = {**Style().model_dump(), **stored}
+            style = Style.model_validate(
+                {k: v for k, v in merged.items() if k in Style.model_fields}
+            )
+            style = normalize_style_singers(style, p.get("artist", ""))
+            p["style"] = style.model_dump()
+            p["singers"] = split_singers(p.get("artist", ""))
             for name in PROJECT_DETAILS:
                 path = folder / (name + ".json")
                 if path.exists():
@@ -114,14 +121,25 @@ class Projects:
                 p["render_cues"] = render_cues(p["timeline"], p["song"], p["artist"])
             ruby_mode = p["style"].get("ruby_mode", "none")
             p["ruby"] = (
-                collect_ruby(
-                    p["timeline"]["lines"], self.settings, folder, ruby_mode
-                )
+                collect_ruby(p["timeline"]["lines"], self.settings, folder, ruby_mode)
                 if p.get("timeline") and ruby_mode != "none"
                 else {}
             )
             p["workflow"] = steps(p, bool(p["lyrics"]))
             return p
+
+    def save_style(self, pid, style):
+        """Persist subtitle style with singer presets aligned to the artist credit."""
+        with self.lock:
+            current = self.idle(pid)
+            normalized = normalize_style_singers(style, current.get("artist", ""))
+            self.update(
+                pid,
+                style=normalized.model_copy(
+                    update={"lead": 0, "auto_complete": True}
+                ).model_dump(),
+            )
+        return self.get(pid)
 
     def ruby(self, pid, mode="kana"):
         """Compute or read cached kana/romaji annotations for a project."""

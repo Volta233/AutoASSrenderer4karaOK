@@ -221,7 +221,11 @@
             </div>
             <div class="formgrid song-fields">
               <label>歌曲名<input id="song" placeholder="输入歌名" /></label>
-              <label>歌手<input id="artist" placeholder="选填" /></label>
+              <label
+                >歌手<input
+                  id="artist"
+                  placeholder="选填；多人合唱用 、 / 或 & 分隔"
+              /></label>
               <label
                 >演唱语言<select id="language">
                   <option value="auto">自动识别</option>
@@ -231,6 +235,7 @@
                 </select></label
               >
             </div>
+            <p id="singerHint" class="source-note muted" hidden></p>
             <div class="row actions">
               <button id="create" class="primary">准备视频</button
               ><button id="saveInfo" hidden>保存信息</button
@@ -461,6 +466,13 @@
                 <div class="colors">
                   <label><input id="base" type="color" />未唱</label
                   ><label><input id="highlight" type="color" />已唱</label>
+                </div>
+                <div id="singerStyles" hidden>
+                  <h3>歌手样式</h3>
+                  <p class="muted">
+                    检测到多位歌手。先为每位歌手设置一套唱句配色，再到「歌词同步」为每句选择歌手；未选择或合唱句使用上面的主样式。
+                  </p>
+                  <div id="singerStyleList" class="singer-styles"></div>
                 </div>
                 <label class="checklabel"><input id="bold" type="checkbox" />加粗字形</label>
                 <label

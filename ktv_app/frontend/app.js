@@ -1,6 +1,7 @@
 // Four-step UI controller: project state, editing, view updates and user actions.
 import { $, api, notify, handler } from './ui.js';
 import { buildOverlayPlan } from './display-timing.js';
+import { splitSingers } from './singers.js';
 import {
   automaticPreviewSize,
   setSubtitleFont,
@@ -50,6 +51,9 @@ const REQUIRED_NODES = [
   'ruby_mode',
   'ruby_size',
   'rubySizeSlider',
+  'singerStyles',
+  'singerStyleList',
+  'singerHint',
 ];
 const missingNodes = REQUIRED_NODES.filter((id) => !$(id));
 if (missingNodes.length) {
@@ -77,6 +81,7 @@ let project = null,
   playbackRequested = false,
   currentPlayback = '';
 let overlayPlan = null;
+let singerStyles = [];
 let lastOverlayTime = null;
 let lastOverlayCues = null;
 let renderCues = [];
@@ -302,11 +307,77 @@ function rubyFor(style) {
   return project.ruby || {};
 }
 
+function cleanSingerStyles(list) {
+  return (Array.isArray(list) ? list : []).map(({ name, base, highlight }) => ({
+    name,
+    base,
+    highlight,
+  }));
+}
+
+function renderSingerStyles() {
+  const box = $('singerStyleList');
+  $('singerStyles').hidden = singerStyles.length < 2;
+  box.replaceChildren();
+  if (singerStyles.length < 2) return;
+  for (const preset of singerStyles) {
+    const row = document.createElement('div');
+    row.className = 'singer-row';
+    const name = document.createElement('strong');
+    name.textContent = preset.name;
+    row.append(name);
+    for (const [key, label] of [
+      ['base', '未唱'],
+      ['highlight', '已唱'],
+    ]) {
+      const wrap = document.createElement('label');
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'color';
+      input.value = preset[key];
+      input.setAttribute('aria-label', `${preset.name} ${label}颜色`);
+      input.oninput = () => {
+        preset[key] = input.value;
+        overlayPlan = null;
+        drawStylePreview();
+      };
+      wrap.append(caption, input);
+      row.append(wrap);
+    }
+    box.append(row);
+  }
+}
+
+function setSingerStyles(list, force = false) {
+  const next = cleanSingerStyles(list);
+  const signature = (items) => items.map((item) => item.name).join('\u0001');
+  if (!force && signature(next) === signature(singerStyles)) return;
+  singerStyles = next;
+  renderSingerStyles();
+}
+
+function updateSingerHint() {
+  const hint = $('singerHint');
+  const names = splitSingers($('artist').value || '');
+  hint.hidden = names.length < 2;
+  hint.textContent =
+    names.length < 2
+      ? ''
+      : `检测到 ${names.length} 位歌手：${names.join('、')}。多歌手模式已开启：在「字幕设计 → 歌手样式」为每位歌手设置唱句配色，在「歌词同步」为每句选择歌手；LRC 中已标注歌手的句子会自动填入。`;
+}
+
 function applyProject(p, refresh = true) {
   const busyChanged = project?.busy !== p.busy;
   const previousRuby = project ? { ruby: project.ruby, rubyMode: project.rubyMode } : null;
   project = p;
   adoptRuby(previousRuby, project);
+  const serverNames = cleanSingerStyles(p.style?.singers)
+    .map((item) => item.name)
+    .join('\u0001');
+  if (serverNames !== singerStyles.map((item) => item.name).join('\u0001')) {
+    setSingerStyles(p.style?.singers, true);
+  }
   overlayPlan = null;
   const cues = p.render_cues || [];
   const cueSnapshot = JSON.stringify(cues);
@@ -490,6 +561,8 @@ async function loadProject(pid) {
     .map((l) => l.text)
     .join('\n');
   for (const key of ['song', 'artist', 'language']) $(key).value = project[key];
+  setSingerStyles(project.style?.singers, true);
+  updateSingerHint();
   $('querySong').value = project.song || '';
   $('queryArtist').value = project.artist || '';
   setLyricsSource('search');
@@ -582,6 +655,7 @@ async function flush() {
 
 function styleValues() {
   const style = { ...project.style, auto_complete: true, mode: 'double', lead: 0 };
+  style.singers = cleanSingerStyles(singerStyles);
   for (const key of subtitleTextFields) style[key] = $(key).value;
   if (style.double_layout === 'single') {
     style.mode = 'single';
@@ -620,8 +694,9 @@ async function saveStyle() {
       project.style = updated.style;
       project.ruby = updated.ruby || {};
       project.rubyMode = updated.style.ruby_mode || 'none';
+      setSingerStyles(updated.style.singers, true);
       overlayPlan = null;
-      savedStyleSnapshot = JSON.stringify(style);
+      savedStyleSnapshot = JSON.stringify(styleValues());
     }
   })();
   try {
@@ -635,6 +710,7 @@ $('saveSubtitleStyle').onclick = handler(async () => {
   notify('字幕样式已保存');
 });
 $('subtitleStyle').addEventListener('input', drawStylePreview);
+$('artist').addEventListener('input', updateSingerHint);
 $('rubySizeSlider').addEventListener('input', () => {
   $('ruby_size').value = $('rubySizeSlider').value;
 });
@@ -901,6 +977,7 @@ $('searchLyrics').onclick = handler(async () => {
     );
     $('song').value = song;
     $('artist').value = artist;
+    updateSingerHint();
   }
   await task('search');
   notify('正在联网检索歌词，结果按原 MV 的时长比较');
@@ -944,6 +1021,7 @@ $('addLine').onclick = () => {
     id,
     text: '新增歌词',
     normalized: '新增歌词',
+    singer: '',
     language: project.language === 'auto' ? 'zh' : project.language,
     source_line: timeline.lines.length,
     start: null,
@@ -1136,6 +1214,8 @@ $('newWorkflow').onclick = handler(() =>
     drawWave();
     $('projectList').value = '';
     for (const key of ['song', 'artist']) $(key).value = '';
+    setSingerStyles([]);
+    updateSingerHint();
     resetSourceInputs();
     $('language').value = 'auto';
     sessionStorage.removeItem('ktvWorkflow');

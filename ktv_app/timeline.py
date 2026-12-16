@@ -29,6 +29,7 @@ class Line(BaseModel):
     id: str
     text: str
     translation: str = Field(default="", max_length=120)
+    singer: str = Field(default="", max_length=40)
     language: str = "zh"
     normalized: str = ""
     source_line: int = 0
@@ -40,7 +41,7 @@ class Line(BaseModel):
     units: list[Unit] = Field(default_factory=list)
     flags: list[str] = Field(default_factory=list)
 
-    @field_validator("translation")
+    @field_validator("translation", "singer")
     @classmethod
     def one_line_translation(cls, text):
         return " ".join(text.split())
@@ -90,6 +91,22 @@ class Timeline(BaseModel):
         return self
 
 
+class SingerStyle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=40)
+    base: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
+    highlight: str = Field(default="#FFD53D", pattern=r"^#[0-9a-fA-F]{6}$")
+
+    @field_validator("name")
+    @classmethod
+    def compact_name(cls, text):
+        name = " ".join(text.split())
+        if not name:
+            raise ValueError("歌手名称不能为空")
+        return name
+
+
 class Style(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -106,6 +123,7 @@ class Style(BaseModel):
     mode: Literal["single", "double"] = "double"
     double_layout: Literal["center", "staggered"] = "center"
     show_translation: bool = False
+    singers: list[SingerStyle] = Field(default_factory=list, max_length=12)
     ruby_mode: Literal["none", "kana", "romaji"] = "none"
     ruby_size: int = Field(default=24, ge=8, le=96)
     auto_complete: bool = True

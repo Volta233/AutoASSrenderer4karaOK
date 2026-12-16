@@ -1,5 +1,6 @@
 // Timeline rows and manual edits; the controller owns selection and autosave.
 import { $, notify } from './ui.js';
+import { splitSingers } from './singers.js';
 
 const flags = {
   needs_review: '需要复核',
@@ -50,13 +51,17 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
   };
 
   function renderLines() {
-    const { timeline, selected } = getState();
+    const { project, timeline, selected } = getState();
     const box = $('lineList');
     box.replaceChildren();
     if (!timeline) {
       box.textContent = '同步后显示歌词时间轴';
       return;
     }
+    const singers = Array.isArray(project?.singers)
+      ? project.singers
+      : splitSingers(project?.artist || '');
+    const multiSinger = singers.length > 1;
     for (const line of timeline.lines) {
       const row = document.createElement('div');
       row.className =
@@ -131,6 +136,28 @@ export function createTimelineEditor({ getState, selectLine, markDirty, onTiming
         renderUnits();
       };
       times.append(choose, del);
+      if (multiSinger) {
+        const singer = document.createElement('select');
+        singer.className = 'line-singer';
+        singer.setAttribute('aria-label', '本句歌手');
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = '合唱 / 默认';
+        singer.append(none);
+        const names = line.singer && !singers.includes(line.singer) ? [...singers, line.singer] : singers;
+        for (const name of names) {
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          singer.append(option);
+        }
+        singer.value = line.singer || '';
+        singer.onchange = () => {
+          line.singer = singer.value;
+          markDirty();
+        };
+        times.append(singer);
+      }
       row.append(head, text, times);
       box.append(row);
     }

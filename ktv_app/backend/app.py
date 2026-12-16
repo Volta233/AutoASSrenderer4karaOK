@@ -402,15 +402,7 @@ def create_app(settings=None):
 
     @app.put("/api/projects/{pid}/style")
     def style(pid: str, body: Style):
-        with store.lock:
-            store.idle(pid)
-            store.update(
-                pid,
-                style=body.model_copy(
-                    update={"lead": 0, "auto_complete": True}
-                ).model_dump(),
-            )
-        return store.get(pid)
+        return store.save_style(pid, body)
 
     @app.post("/api/projects/{pid}/tasks")
     def task(pid: str, body: Task):

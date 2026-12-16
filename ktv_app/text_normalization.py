@@ -14,6 +14,52 @@ def strip_lyric_timestamps(text):
     return re.sub(r"<\d+:\d+(?:[.,:]\d+)*>", "", text)
 
 
+CREDIT_LINE = re.compile(
+    r"^(作词|作詞|作曲|编曲|編曲|制作人|製作人|词|詞|曲|歌手|演唱|歌|Lyrics|Composer)\s*[:：]",
+    re.I,
+)
+SPEAKER_PREFIX = re.compile(
+    r"^(?:\[([^\[\]\n]{1,16})\]|([^\s:：]{1,16})\s*[:：])\s*(.+)$"
+)
+CHORUS_TAGS = {
+    "合",
+    "合唱",
+    "全员",
+    "齐唱",
+    "众",
+    "合唱团",
+    "合声",
+    "all",
+    "chorus",
+    "everyone",
+}
+GENERIC_SOLO_TAGS = {
+    "男",
+    "女",
+    "男声",
+    "女声",
+    "男歌手",
+    "女歌手",
+    "m",
+    "f",
+    "male",
+    "female",
+}
+
+
+def _clean_display(raw):
+    display = strip_lyric_timestamps(raw)
+    display = re.sub(
+        r"\[(?:ar|ti|al|by|offset|length):[^\]]*\]", "", display, flags=re.I
+    )
+    return re.sub(
+        r"\[(?:verse|chorus|intro|outro|bridge|instrumental|副歌|主歌|前奏|间奏)(?:\s+\d+)?\]",
+        "",
+        display,
+        flags=re.I,
+    ).strip()
+
+
 def clean_lyric_text(text):
     """Discard source timing and metadata without sorting or expanding lines.
 
@@ -22,24 +68,63 @@ def clean_lyric_text(text):
     """
     lines = []
     for raw in text.replace("\r", "").split("\n"):
-        display = strip_lyric_timestamps(raw)
-        display = re.sub(
-            r"\[(?:ar|ti|al|by|offset|length):[^\]]*\]", "", display, flags=re.I
-        )
-        display = re.sub(
-            r"\[(?:verse|chorus|intro|outro|bridge|instrumental|副歌|主歌|前奏|间奏)(?:\s+\d+)?\]",
-            "",
-            display,
-            flags=re.I,
-        ).strip()
-        if not display or re.match(
-            r"^(作词|作詞|作曲|编曲|編曲|制作人|製作人|词|詞|曲|歌手|演唱|歌|Lyrics|Composer)\s*[:：]",
-            display,
-            re.I,
-        ):
+        display = _clean_display(raw)
+        if not display or CREDIT_LINE.match(display):
             continue
         lines.append(display)
     return "\n".join(lines)
+
+
+def _singer_tag_key(tag):
+    return "".join(unicodedata.normalize("NFKC", tag).split()).casefold()
+
+
+def resolve_singer_tag(tag, singers=None):
+    """Map an LRC speaker tag to a credited singer, chorus, or unknown (None)."""
+    key = _singer_tag_key(tag)
+    if not key:
+        return None
+    names = [name for name in (singers or []) if name]
+    for name in names:
+        if _singer_tag_key(name) == key:
+            return name
+    if key in CHORUS_TAGS:
+        return ""
+    if len(names) == 2:
+        if key in {"a", "1", "一", "甲"}:
+            return names[0]
+        if key in {"b", "2", "二", "乙"}:
+            return names[1]
+    if key in GENERIC_SOLO_TAGS:
+        return ""
+    return None
+
+
+def split_speaker(display, singers=None):
+    """Strip a recognised LRC singer prefix; leave ordinary colons untouched."""
+    match = SPEAKER_PREFIX.match(display)
+    if not match:
+        return display, None
+    tag = match.group(1) or match.group(2) or ""
+    rest = match.group(3).strip()
+    if not rest:
+        return display, None
+    singer = resolve_singer_tag(tag, singers)
+    if singer is None:
+        return display, None
+    return rest, singer
+
+
+def clean_lyric_entries(text, singers=None):
+    """Clean lyric lines and extract optional per-line LRC singer tags."""
+    entries = []
+    for raw in text.replace("\r", "").split("\n"):
+        display = _clean_display(raw)
+        if not display or CREDIT_LINE.match(display):
+            continue
+        display, singer = split_speaker(display, singers)
+        entries.append({"text": display, "singer": singer or ""})
+    return entries
 
 
 def repair_mixed_latin(text):

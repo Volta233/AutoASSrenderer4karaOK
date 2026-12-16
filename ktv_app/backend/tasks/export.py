@@ -99,9 +99,7 @@ def export(context: TaskContext) -> None:
     bundle = folder / "renders" / f"r{timeline.revision}_{uuid.uuid4().hex[:8]}"
     style = Style.model_validate(p["style"])
     rubies = (
-        collect_ruby(
-            timeline.lines, projects.settings, folder, style.ruby_mode
-        )
+        collect_ruby(timeline.lines, projects.settings, folder, style.ruby_mode)
         if style.ruby_mode != "none"
         else {}
     )

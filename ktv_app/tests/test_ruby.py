@@ -78,7 +78,9 @@ def test_build_ruby_supports_hiragana_and_romaji():
     assert ruby.build_ruby(raw, "none") == {"君の名前を呼ぶ": []}
 
 
-def test_collect_ruby_filters_japanese_lines_and_caches_both_modes(tmp_path, monkeypatch):
+def test_collect_ruby_filters_japanese_lines_and_caches_both_modes(
+    tmp_path, monkeypatch
+):
     calls = []
 
     def fake_worker(texts, settings, folder):
@@ -178,9 +180,9 @@ def test_write_bundle_renders_kana_romaji_and_adjusted_size(tmp_path):
         tmp_path / "romaji",
         ruby=romaji,
     ).read_text(encoding="utf-8-sig")
-    disabled = write_bundle(
-        timeline, Style(), tmp_path / "off", ruby=romaji
-    ).read_text(encoding="utf-8-sig")
+    disabled = write_bundle(timeline, Style(), tmp_path / "off", ruby=romaji).read_text(
+        encoding="utf-8-sig"
+    )
     assert kana_ass.count("Dialogue: 3,") == 3
     assert r"\fs32\b0" in kana_ass
     for word in ("きみ", "なまえ", "よ"):
@@ -249,9 +251,7 @@ def test_style_and_ruby_api(tmp_path, monkeypatch):
         initial = client.get(url).json()
         assert initial["ruby"] == {}
         assert initial["style"]["ruby_mode"] == "none"
-        saved = client.put(
-            f"{url}/style", json=dict(ruby_mode="kana", ruby_size=34)
-        )
+        saved = client.put(f"{url}/style", json=dict(ruby_mode="kana", ruby_size=34))
         assert saved.status_code == 200
         payload = saved.json()
         assert payload["style"]["ruby_mode"] == "kana"
@@ -260,7 +260,9 @@ def test_style_and_ruby_api(tmp_path, monkeypatch):
         fetched = client.post(f"{url}/ruby?mode=romaji")
         assert fetched.status_code == 200
         assert fetched.json() == {"ruby": romaji, "mode": "romaji"}
-        switched = client.put(f"{url}/style", json=dict(ruby_mode="romaji", ruby_size=34))
+        switched = client.put(
+            f"{url}/style", json=dict(ruby_mode="romaji", ruby_size=34)
+        )
         assert switched.json()["ruby"] == romaji
         cleared = client.put(f"{url}/style", json=dict(ruby_mode="none", ruby_size=34))
         assert cleared.json()["ruby"] == {}
@@ -329,7 +331,9 @@ console.log(JSON.stringify({{
     result = subprocess.run(
         [node, "--input-type=module", "-e", script],
         input=json.dumps(
-            dict(timeline=timeline.model_dump(), style=style.model_dump(), ruby=ruby_map)
+            dict(
+                timeline=timeline.model_dump(), style=style.model_dump(), ruby=ruby_map
+            )
         ),
         capture_output=True,
         text=True,

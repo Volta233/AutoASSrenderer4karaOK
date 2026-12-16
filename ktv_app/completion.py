@@ -655,7 +655,11 @@ def remove_estimates(timeline: Timeline):
             and all(u.timing_source == "estimated" for u in line.units)
         ):
             result.lines[index] = Line.model_validate(
-                {**saved, "translation": line.translation}
+                {
+                    **saved,
+                    "translation": line.translation,
+                    "singer": line.singer or saved.get("singer", ""),
+                }
             )
             continue
         for ui, unit in enumerate(line.units):

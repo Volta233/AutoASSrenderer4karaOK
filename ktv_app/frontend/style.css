@@ -694,6 +694,45 @@ input[type='color']::-webkit-color-swatch {
   padding: 5px 8px;
   border-radius: 7px;
 }
+.singer-styles {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.singer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--field);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #cdccd7;
+}
+.singer-row strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#singerStyleList .singer-row label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  margin: 0;
+  font-size: 12px;
+}
+#singerStyleList .singer-row input[type='color'] {
+  width: 34px;
+  height: 26px;
+}
+.lyricrow select.line-singer {
+  flex: 0 1 112px;
+  min-width: 88px;
+  padding: 3px 4px;
+  font-size: 12px;
+}
 .checklabel {
   display: flex;
   align-items: center;

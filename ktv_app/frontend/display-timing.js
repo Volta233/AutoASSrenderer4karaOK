@@ -130,6 +130,7 @@ export function buildOverlayPlan(timeline, style, ruby = {}) {
       start, end, slot,
       text: review ? `未定位 · ${line.text}` : line.text,
       translation: review ? '' : line.translation,
+      singer: review ? '' : line.singer || '',
       spans: review ? [] : karaokeSpans(line, window, style),
       ruby: review ? [] : annotations[line.id] || [],
     }];

@@ -7,6 +7,7 @@ from pathlib import Path
 from .timeline import Timeline, Style
 from .completion import remove_estimates
 from .ruby import double_line_step, ruby_baseline, ruby_font_size, ruby_layout
+from .singers import line_style
 
 
 def clock(seconds, lrc=False):
@@ -352,6 +353,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         x, y, anchor, translation_y = subtitle_placement(
             style, "review" if review else slot, width, height
         )
+        sung = style if review else line_style(style, line.singer)
         content = (
             "{\\1c"
             + ass_color(style.base)
@@ -360,7 +362,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             + "}"
             + escape("未定位 · " + line.text)
             if review
-            else karaoke(line, start, style, end, warnings)
+            else karaoke(line, start, sung, end, warnings)
         )
         interval = f"{clock(start)},{clock(end)},KTV,,0,0,0,,"
         typography = rf"\fsp{style.spacing}" if style.spacing else ""
@@ -370,23 +372,27 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if scale < 100:
             typography += rf"\fscx{scale}\fscy{scale}\bord{style.outline * scale / 100:.2f}\shad{style.shadow * scale / 100:.2f}"
         placement = rf"\an{anchor}\pos({x},{y})" + typography
+        if sung.base != style.base or sung.highlight != style.highlight:
+            placement += rf"\1c{ass_color(sung.highlight)}\2c{ass_color(sung.base)}"
         decorated = has_effect and not review
         event = f"Dialogue: {int(decorated)},{interval}"
         events.append(event + "{" + placement + "}" + content)
         if style.ruby_mode != "none" and not review and ruby.get(line.id):
-            ruby_size = ruby_font_size(style)
-            ruby_y = round(ruby_baseline(style, y, scale))
+            ruby_size = ruby_font_size(sung)
+            ruby_y = round(ruby_baseline(sung, y, scale))
             for center_x, reading in ruby_layout(
-                line.text, ruby[line.id], style, x, anchor, width, scale
+                line.text, ruby[line.id], sung, x, anchor, width, scale
             ):
                 tags = (
                     rf"\an2\pos({round(center_x)},{ruby_y})\fs{ruby_size}\b0"
-                    rf"\bord{max(1, min(2, style.outline))}\shad0"
-                    rf"\1c{ass_color(style.base)}\3c{ass_color(style.outline_color)}"
+                    rf"\bord{max(1, min(2, sung.outline))}\shad0"
+                    rf"\1c{ass_color(sung.base)}\3c{ass_color(sung.outline_color)}"
                 )
                 if scale < 100:
                     tags += rf"\fscx{scale}\fscy{scale}"
-                ruby_events.append(f"Dialogue: 3,{interval}" + "{" + tags + "}" + escape(reading))
+                ruby_events.append(
+                    f"Dialogue: 3,{interval}" + "{" + tags + "}" + escape(reading)
+                )
         if decorated:
             # Keep the backing layer static. Only the crisp lyrics above it sweep.
             backing = placement
@@ -401,11 +407,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 + escape(line.text)
             )
         if translation_y is not None and line.translation:
-            size = translation_size(style, line.translation)
+            size = translation_size(sung, line.translation)
             tags = (
                 rf"\an{anchor}\pos({x},{translation_y})\fs{size}\b0"
-                rf"\bord{min(2, style.outline)}\shad{min(1, style.shadow)}\1c"
-                + ass_color(style.base)
+                rf"\bord{min(2, sung.outline)}\shad{min(1, sung.shadow)}\1c"
+                + ass_color(sung.base)
             )
             translations.append(event + "{" + tags + "}" + escape(line.translation))
         words = "".join(

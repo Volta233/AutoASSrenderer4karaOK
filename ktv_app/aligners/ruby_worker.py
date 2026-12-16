@@ -17,9 +17,7 @@ def kana_only(text):
 
 
 def to_hiragana(text):
-    return "".join(
-        chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text
-    )
+    return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text)
 
 
 def kanji_runs(surface):
@@ -67,9 +65,14 @@ def align_reading(surface, reading):
                 if found == -1:
                     # Unknown inflection: keep the remaining reading ratio by
                     # kanji length so later runs still receive something.
-                    remaining_surface = surface[start:runs[-1][1]]
+                    remaining_surface = surface[start : runs[-1][1]]
                     kanji_count = sum(bool(KANJI.match(c)) for c in remaining_surface)
-                    share = max(1, round((len(read) - cursor) * (end - start) / max(1, kanji_count)))
+                    share = max(
+                        1,
+                        round(
+                            (len(read) - cursor) * (end - start) / max(1, kanji_count)
+                        ),
+                    )
                     segment = read[cursor : cursor + share]
                     cursor += len(segment)
                 else:
